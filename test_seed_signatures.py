@@ -1,4 +1,4 @@
-"""Narrow 24D5036h exception. All test signing material is ephemeral."""
+"""24D5036h firmware regression and isolated signing-policy tests."""
 import copy
 from pathlib import Path
 import plistlib
@@ -15,6 +15,28 @@ import carrier_store as store
 import carrier_switch as cli
 from test_carrier_payloads import manifest
 from test_carrier_switch import state
+
+
+class ReportedFirmware(unittest.TestCase):
+    def test_issue_4_wholesale_refresh_from_original_apple_files(self):
+        device = state('wholesale', product='iPhone19,3', hardware='V64AP', version='27.4', build='24D5036h')
+        device.line['CFBundleVersion'] = '74.0'
+        pack = Path(__file__).parent / 'packs/24D5036h/LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack'
+        self.assertEqual(store.digest(pack.read_bytes()),
+                         '77eba745e2aadcb261d2e21fb56b91ac5464aedbc34e9cafb28247581138d1cb')
+        with tempfile.TemporaryDirectory() as root:
+            p.import_pack(root, device, pack)
+            targets = p.update_status(root, device)['targets']
+            self.assertEqual(targets['wholesale'], {'prepared_version': '74.5.1', 'action': 'refresh_available'})
+            self.assertEqual(targets['mvno'], {'prepared_version': '74.5.1', 'action': 'switch_available'})
+            for target in p.NAMES:
+                files = p.read_cached(root, device, target)
+                # The same files without verified firmware context must still fail.
+                with self.assertRaisesRegex(ValueError, 'signature failed'):
+                    p.validate_files(target, files)
+            device.line['CFBundleVersion'] = '74.5.1'
+            self.assertEqual(p.update_status(root, device)['targets']['wholesale']['action'],
+                             'matches_prepared_version')
 
 
 class DevelopmentTrust(unittest.TestCase):

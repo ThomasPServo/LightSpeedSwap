@@ -24,11 +24,14 @@ class DistributionContracts(unittest.TestCase):
             path = Path(tmp) / 'LightSpeedSwap.pyz'
             first = build_cli.build(ROOT, path)
             self.assertEqual(build_cli.build(ROOT, path), first)
-            for argument, expected in [('--help', 'setup-device'), ('--version', 'LightSpeedSwap 0.7.4')]:
+            for argument, expected in [('--help', 'setup-device'), ('--version', 'LightSpeedSwap 0.7.5')]:
                 result = subprocess.run([sys.executable, str(path), argument], capture_output=True,
                                         text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(expected, result.stdout)
+                if argument == '--version':
+                    self.assertEqual(result.stdout.strip(), expected)
+                else:
+                    self.assertIn(expected, result.stdout)
 
     def test_archive_contains_only_the_cli_runtime_and_bundle_pack(self):
         with tempfile.TemporaryDirectory() as tmp:

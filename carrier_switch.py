@@ -22,7 +22,7 @@ import zipfile
 from dataclasses import dataclass, field
 
 ROOT = Path(__file__).resolve().parent
-RELEASE = "LightSpeedSwap 0.7.4+24D5036h.test1"
+RELEASE = "LightSpeedSwap 0.7.5"
 TARGETS = {"mvno": "com.apple.TMobile_MVNO_US",
            "wholesale": "com.apple.TMobile_Wholesale_US"}
 IMSI_KEY = "InternationalMobileSubscriberIdentity"
@@ -454,7 +454,11 @@ async def run_phone(args):
             except (Stopped, ValueError, KeyError, OSError, zipfile.BadZipFile) as exc:
                 report["payload_status"] = "needs_setup_or_repair"
                 report["payload_detail"] = str(exc)
-            report["physical_test_coverage"] = "User confirmed both directions on iPhone19,2 / V63AP / 27.2 / 24B119 with reboot. Other models/builds are experimental."
+            report["physical_test_coverage"] = (
+                "Users confirmed both directions on iPhone19,2 / V63AP / 27.2 / 24B119 "
+                "and a Wholesale refresh on iPhone19,3 / V64AP / 27.4 / 24D5036h after restart. "
+                "Other combinations and directions remain experimental."
+            )
             from carrier_hygiene import report as hygiene_report
             report['hygiene'] = hygiene_report(ROOT, phone.udid, state)
             report['carrier_update_policy'] = 'Exact-build payloads only; older carrier versions are never installed.'

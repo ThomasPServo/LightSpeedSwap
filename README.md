@@ -37,16 +37,30 @@ Python 3.9+ starts it; explicit one-time setup prepares a private Python 3.11+
 runtime with the tested dependencies. Python and dependencies are not embedded
 in the small app download.
 
-**0.7.4 fixes exact-build beta firmware discovery and strengthens updates.**
-Replace the old `.pyz`, run `setup`, then `setup-device`. Existing caches and
-restoration receipts are preserved. Beta lookup is separate from carrier-signing
-and on-phone compatibility; unsupported keys or formats still stop safely.
+**0.7.5 fixes [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4) on iPhone 18 Pro Max running iOS 27.4 beta (24D5036h).**
+Replace the old `.pyz` and run `setup`, then `setup-device` and `status`. Keep
+the state folder to preserve your cache and restoration receipts.
+
+If `status` shows **iPhone19,3 / V64AP / 27.4 / 24D5036h**, you can skip the
+large firmware download. Save the [72 KB carrier pack](https://raw.githubusercontent.com/ThomasPServo/LightSpeedSwap/v0.7.5/packs/24D5036h/LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack)
+in the same folder as the CLI and run the following commands. Windows users
+can substitute `py -3` for `python3`.
+
+```sh
+python3 LightSpeedSwap.pyz setup
+python3 LightSpeedSwap.pyz setup-device --bundle-pack LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack
+python3 LightSpeedSwap.pyz status
+```
+
+Both prepared bundles should show 74.5.1. Preparation leaves the phone unchanged.
+If you already installed Wholesale with the issue #4 test build, check its
+active version before attempting another install.
 
 **iPhone 18 Pro Max on iOS 27.3 beta 2 (24C5049f).** If `status` shows
 `iPhone19,3 / V64AP` and this build, download the
 [199 KB carrier pack](https://raw.githubusercontent.com/ThomasPServo/LightSpeedSwap/v0.7.4/packs/24C5049f/LightSpeedSwap-iPhone19-3-v64ap-27.3-24C5049f.carrierpack).
 It contains both original Apple-signed 74.0 bundles extracted on Windows.
-With the pack and the 0.7.4 CLI in the same folder, Windows users can run:
+With the pack and the current CLI in the same folder, Windows users can run:
 
 ```powershell
 py -3 LightSpeedSwap.pyz setup
@@ -143,8 +157,12 @@ Signed files are never edited to make a package pass verification.
 bundles may use a signing key this version does not recognize. Those bundles
 still stop at signature verification until an Apple key is independently
 verified and supported. Deriving a key from the supplied bundle's signatures
-does not prove Apple signed it. There is no signature-bypass option. These lookup
-and manifest changes have not established physical switching on iOS 27.3 beta.
+does not prove Apple signed it. There is no signature-bypass option.
+
+Version 0.7.5 uses Apple's development key only for the verified 24D5036h
+pair above. The device identity, manifest and complete original file inventory
+must match. Other builds and standalone carrier updates require production
+signatures. See [the verification record](VALIDATION.md) for details.
 
 Prepared payloads occupy **one compressed, deduplicated cache**, capped at
 **8 MiB and eight exact model/build entries**. An entry contains both directions.
@@ -291,8 +309,10 @@ The user's physical confirmation covers both directions on
 **iPhone19,2 / V63AP / iOS 27.2 / 24B119**, with reboot needed to refresh remaining
 settings. The owner also confirms **SA and the UC indicator working on a US
 iPhone 18 Pro**. The SA/UC report does not separately identify the CLI revision
-or test method; the detailed validation record preserves that scope. Other
-phone/build combinations are experimental until physically tested.
+or test method. On **iPhone19,3 / V64AP / 27.4 / 24D5036h**, the
+[issue #4 reporter](https://github.com/ThomasPServo/LightSpeedSwap/issues/4#issuecomment-7777600608) confirmed preparation of both 74.5.1 bundles
+and a Wholesale refresh after restart. MVNO switching and cellular service
+on that build remain unconfirmed. Other phone/build combinations are experimental.
 
 Future versions with the supported formats can be prepared without changing a
 model/build list. Changed signature keys, unknown signing formats, missing carrier

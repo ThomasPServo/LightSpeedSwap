@@ -1,6 +1,14 @@
-# Diagnostic build for [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
+# 0.7.5 fixes [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
 
-This branch tests `iPhone19,3 / V64AP / 27.4 / 24D5036h`. It is not a release.
+**iPhone 18 Pro Max · iPhone19,3 / V64AP / iOS 27.4 beta / 24D5036h**
+
+The [reporter confirmed](https://github.com/ThomasPServo/LightSpeedSwap/issues/4#issuecomment-7777600608) that the test build prepared both
+74.5.1 bundles from a fresh firmware download on macOS. The active line
+started on Wholesale 74.0. After one install and restart, the CLI verified
+Wholesale on the same SIM at or above the prepared version. The final log
+does not print the exact active version. This confirms a Wholesale refresh.
+It leaves MVNO switching and voice, data and IMS on this build unconfirmed.
+
 The [stock macOS reproduction](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/49710504198/job/153129649511)
 found that both 74.5.1 bundles failed the production key on all six groups
 and four standalone PRI signatures. Native XML matched Python. All the same
@@ -13,7 +21,7 @@ and development keys. The production key matches the existing pin. The SHA-256
 of the uncompressed development point is
 `cabad8c29d33a260b175daf1472652e93674bdfdbe2ec24e2278cf35044cf485`.
 
-The test build selects the development key only when all four device fields,
+LightSpeedSwap selects the development key only when all four device fields,
 the exact BuildManifest SHA-256 and the hash of both complete file inventories
 match the Apple download. The inventory is a sorted compact JSON map from target
 to relative filename to lowercase SHA-256 of the original file bytes. It includes
@@ -21,10 +29,17 @@ the signatures. Each signature group must still pass under the selected key.
 No pack label, supplied key or beta version string enables a new signer.
 Other inputs and standalone carrier updates still require production signatures.
 
-The branch workflow rebuilds the CLI and checks the downloaded files, pack
-import, version decisions and both IPCCs offline. A green run establishes
-host preparation only. Physical installation and activation require separate
-confirmation. The released 0.7.4 CLI cannot import this beta pair.
+The [macOS verification run](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/49714826459/job/153143881320)
+verified all six signature groups, imported the pair with the test CLI
+and checked both generated IPCCs against the original files. The release
+test imports the [same carrier pack](packs/24D5036h/LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack) and checks both status actions
+for an active Wholesale 74.0 line. Production-only standalone checks
+continue to reject these development signatures.
+
+| File | SHA-256 |
+| --- | --- |
+| BuildManifest.plist | `336af2ba0d0d5329f3f24488edfd2f967c9021a17cd7a5bfc24b16b7d7616e2a` |
+| 72,049-byte carrier pack | `77eba745e2aadcb261d2e21fb56b91ac5464aedbc34e9cafb28247581138d1cb` |
 
 # 0.7.4 update lifecycle and beta matrix
 
