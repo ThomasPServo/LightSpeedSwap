@@ -3,7 +3,9 @@
 Diagnostic only. Uses the pinned ipsw helper and exact Apple HTTPS firmware.
 No changes to trust policy. Does not run any code from a mounted image.
 """
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
+import carrier_remote
 import json
 from pathlib import Path
 import plistlib
@@ -16,7 +18,6 @@ from types import SimpleNamespace
 
 from cryptography.hazmat.primitives.asymmetric import ec
 
-import carrier_native
 import carrier_payloads as payloads
 from carrier_remote import RemoteFirmware
 from carrier_signature_audit import APPLE_PRODUCTION_P384
@@ -54,6 +55,7 @@ def get_keys(tool, cache, work):
                          for x in re.findall(r'0x[0-9a-fA-F]{8,16}', row)}
         payloads.ensure(len(addresses) == 1, 'Expected one address for ' + name)
         address = hex(addresses.pop())
+        print('Named export', name, address, cache)
         data = subprocess.check_output([tool, 'dyld', 'dump', cache, address,
                                         '--size', '97', '--bytes'], timeout=90)
         payloads.ensure(len(data) == 97 and data[0] == 4, 'Expected an uncompressed P-384 point')
@@ -95,48 +97,31 @@ def inspect(request, root):
         print('SystemOS', name, archive.download_image(name, encrypted))
     payloads.command([tool, 'fw', 'aea', encrypted, '--output', work])
     image = encrypted.with_suffix('')
-    # DriverKit has a separate cache with the very same basename. Select
-    # only the user-space cache directory, never by shortest filename.
-    reader = carrier_native.prepare_tool(root, payloads.get_bytes, '7zip')
-    prefix = 'System/Library/Caches/com.apple.dyld/'
-    include = ['-ir!' + path + prefix + 'dyld_shared_cache_arm64e*' for path in ('', '*/')]
-    listing = carrier_native.run_capture(
-        [reader, 'l', '-tAPFS', '-slt', '-ba', '-sccUTF-8', image, *include]).decode('utf-8')
-    selected = {}
-    for block in listing.strip().split('\n\n'):
-        fields = dict(line.split(' = ', 1) for line in block.splitlines() if ' = ' in line)
-        if fields.get('Alternate Stream') == '+':
-            continue
-        path = carrier_native.safe_path(fields.get('Path', ''))
-        leaf = Path(path).name
-        payloads.ensure(path.endswith(prefix + leaf) and re.fullmatch(r'dyld_shared_cache_arm64e[0-9A-Za-z_.-]*', leaf)
-                        and fields.get('Mode', '').startswith('-') and not fields.get('Symbolic Link')
-                        and not fields.get('Hard Link') and path not in selected, 'Unexpected cache path')
-        selected[path] = int(fields['Size'])
-    payloads.ensure(0 < len(selected) <= 256 and len({Path(p).parent for p in selected}) == 1
-                    and 0 < sum(selected.values()) <= 14 * 1024**3, 'Invalid cache listing')
-    members = work / 'cache-members.txt'
-    members.write_text(''.join(p + '\n' for p in selected))
-    output = work / 'cache'
-    output.mkdir()
-    carrier_native.run_capture([reader, 'x', '-tAPFS', '-y', '-bd', '-bso0', '-bsp0', '-sns-', '-spd',
-                                '-o' + str(output), image, '@' + str(members)], timeout=600)
-    for member, length in selected.items():
-        path = output / member
-        payloads.ensure(path.resolve() == path.absolute() and path.is_file() and path.stat().st_size == length,
-                        'Cache extraction did not match listing')
-    caches = [output / p for p in selected if '.' not in Path(p).name]
-    print('System caches', [str(p.relative_to(output)) for p in caches])
-    payloads.ensure(len(caches) == 1, 'Expected one arm64e user-space cache')
-    points = get_keys(tool, caches[0], work)
-    shutil.rmtree(work)
-    return points
+    mount = work / 'mount'
+    mount.mkdir()
+    payloads.command(['/usr/bin/hdiutil', 'attach', '-readonly', '-nobrowse', '-plist',
+                      '-mountpoint', mount, image], capture=True, timeout=120)
+    try:
+        # DriverKit contains an unrelated cache with the very same basename.
+        folder = mount / 'System/Library/Caches/com.apple.dyld'
+        caches = [p for p in folder.glob('dyld_shared_cache_arm64e*')
+                  if '.' not in p.name and p.is_file() and not p.is_symlink()
+                  and p.resolve().is_relative_to(mount.resolve())]
+        print('Caches', [str(p.relative_to(mount)) for p in caches])
+        payloads.ensure(len(caches) == 1, 'Expected one arm64e system cache')
+        return get_keys(tool, caches[0], work)
+    finally:
+        payloads.command(['/usr/bin/hdiutil', 'detach', mount], capture=True, timeout=120)
+        shutil.rmtree(work)
 
 
 if __name__ == '__main__':
     root = Path(sys.argv[1])
-    release = inspect(REFERENCE, root)
-    beta = inspect(REQUEST, root)
+    payloads.ensure_firmware_tools(root)
+    # Use larger bounded reads on the disposable runner for the two images.
+    carrier_remote.CHUNK = 12 * 1024 * 1024
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        release, beta = pool.map(lambda item: inspect(item, root), (REFERENCE, REQUEST))
     payloads.ensure(release == beta, 'Release and beta verification keys differ')
     print('Both named public keys agree. Production matches the existing pin.')
     print('Development public P-384 point:', release['development'].hex())
