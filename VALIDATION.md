@@ -1,3 +1,31 @@
+# Diagnostic build for [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
+
+This branch tests `iPhone19,3 / V64AP / 27.4 / 24D5036h`. It is not a release.
+The [stock macOS reproduction](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/49710504198/job/153129649511)
+found that both 74.5.1 bundles failed the production key on all six groups
+and four standalone PRI signatures. Native XML matched Python. All the same
+checks passed on 24C5049f.
+
+The [independent SystemOS comparison](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/49714301724/job/153142169770)
+read the named P-384 public keys from Apple's CarrierBundleUtilities in
+the 24B119 release and 24D5036h beta. Both images contain the same production
+and development keys. The production key matches the existing pin. The SHA-256
+of the uncompressed development point is
+`cabad8c29d33a260b175daf1472652e93674bdfdbe2ec24e2278cf35044cf485`.
+
+The test build selects the development key only when all four device fields,
+the exact BuildManifest SHA-256 and the hash of both complete file inventories
+match the Apple download. The inventory is a sorted compact JSON map from target
+to relative filename to lowercase SHA-256 of the original file bytes. It includes
+the signatures. Each signature group must still pass under the selected key.
+No pack label, supplied key or beta version string enables a new signer.
+Other inputs and standalone carrier updates still require production signatures.
+
+The branch workflow rebuilds the CLI and checks the downloaded files, pack
+import, version decisions and both IPCCs offline. A green run establishes
+host preparation only. Physical installation and activation require separate
+confirmation. The released 0.7.4 CLI cannot import this beta pair.
+
 # 0.7.4 update lifecycle and beta matrix
 
 The local suite passes all **179 tests** on Linux/Python 3.12. `pip check`,

@@ -1,4 +1,4 @@
-"""Host-only reproduction of #4. Does not change the CLI or its trust anchor."""
+"""Recheck the production control and the exact 24D5036h pair without a phone."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,7 +14,9 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 
+import carrier_remote
 import build_carrier_pack
+import zipapp_main
 import carrier_payloads as payloads
 import carrier_signature_audit as audit
 import carrier_store as store
@@ -60,7 +63,7 @@ def inspect_bundle(target, files):
                     ['/usr/bin/plutil', '-convert', 'xml1', '-o', '-', '-'],
                     input=raw, capture_output=True, check=True, timeout=20).stdout
         report['xml_differences'] = [n for n, v in xml.items() if v != audit.canonical_file(n, files[n])]
-        # This extra observation cannot grant a passing outcome. The unmodified
+        # This extra observation cannot grant a passing outcome. The
         # builder performs its own strict checks after this context exits.
         with patch.object(audit, 'canonical_file', lambda name, data: xml.get(name, data)):
             report['native_groups'] = audit.check_signatures(files)
@@ -78,17 +81,46 @@ def control():
 
 
 def firmware(directory):
-    # Observe both bundles at read time, before the first failure can stop
-    # validation. Return the original bytes. Never write an unverified pack.
-    read_package = payloads.read_package
-
-    def observe(path):
-        name, files = read_package(path)
-        inspect_bundle(name, files)
-        return name, files
-
-    with patch.object(payloads, 'read_package', observe):
-        build_carrier_pack.build_pack(REQUEST, directory / 'verified-24D5036h')
+    # Reduce request count on the runner within the reader’s bounded limit.
+    carrier_remote.CHUNK = 12 * 1024 * 1024
+    output = directory / 'verified-24D5036h'
+    report = build_carrier_pack.build_pack(REQUEST, output)
+    pack = output / report['pack']['file']
+    entries, objects = store.read(pack)
+    state = SimpleNamespace(**report['device'])
+    entry = entries[store.entry_key(payloads.identity(state))]
+    raw, bundles = payloads.validate_entry(state, entry, objects)
+    payloads.ensure(store.digest(raw) == payloads.SEED_MANIFEST_SHA256, 'Wrong manifest')
+    payloads.ensure(payloads.pair_digest(bundles) == payloads.SEED_PAIR_SHA256, 'Pair differs from initial macOS observation')
+    for target, files in bundles.items():
+        old = audit.check_signatures(files)
+        new = payloads.validate_pair(state, raw, bundles)[target][1]
+        print(target, 'production only:', {k: g['signature_valid'] for k, g in old.items()})
+        print(target, 'exact-build validation:', {k: g['signature_valid'] for k, g in new.items()})
+        payloads.ensure(not any(g['signature_valid'] for g in old.values()), 'Unexpected signer')
+    # Import the verified artifact with the actual zipapp modules in isolation.
+    # No connection, installation or real SIM data. Exercise both package paths.
+    with tempfile.TemporaryDirectory() as tmp:
+        unpacked = Path(tmp)
+        zipapp_main.unpack(Path('dist/LightSpeedSwap.pyz'), unpacked)
+        subprocess.run([sys.executable, '-c', """
+from pathlib import Path
+import io, sys, zipfile
+import carrier_payloads as p, carrier_switch as cli
+st = cli.State('iPhone19,3', 'V64AP', '27.4', '24D5036h',
+               [{'CFBundleIdentifier': cli.TARGETS['wholesale'], 'CFBundleVersion': '74.0'}],
+               imsi='310240123456789', iccid='8901260000000000000', gid1='6910')
+p.setup_device(cli.ROOT, st, bundle_pack=Path(sys.argv[1]))
+targets = p.update_status(cli.ROOT, st)['targets']
+p.ensure(targets['wholesale']['action'] == 'refresh_available', 'Expected refresh')
+p.ensure(targets['mvno']['action'] == 'switch_available', 'Expected switch')
+for target in p.NAMES:
+    original = p.read_cached(cli.ROOT, st, target)
+    with zipfile.ZipFile(io.BytesIO(cli.make_package(st, target))) as z:
+        recovered = {n.split('/', 2)[2]: z.read(n) for n in z.namelist() if not n.endswith('/')}
+    p.ensure(recovered == original, 'Package bytes changed')
+    print(target, targets[target], 'IPCC contents unchanged')
+""", str(pack.resolve())], cwd=unpacked, check=True, timeout=90)
 
 
 if __name__ == '__main__':

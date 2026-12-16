@@ -17,7 +17,7 @@ import tempfile
 import urllib.parse
 import urllib.request
 
-from carrier_signature_audit import read_package, check_signatures
+from carrier_signature_audit import read_package, _check_signatures
 import carrier_store as store
 from carrier_paths import data_root
 from carrier_https import https_context
@@ -112,7 +112,36 @@ class MissingPayload(ValueError):
     pass
 
 
+# Apple 24D5036h, V64AP: use the development public key only for the
+# original 74.5.1 pair from this exact image. All other inputs, including
+# standalone IPCC updates and unknown seeds, still require production.
+SEED_DEVICE = dict(product='iPhone19,3', hardware='v64ap', version='27.4', build='24D5036h')
+SEED_MANIFEST_SHA256 = '336af2ba0d0d5329f3f24488edfd2f967c9021a17cd7a5bfc24b16b7d7616e2a'
+SEED_PAIR_SHA256 = '81a5ed7e535193f4ba45c6797947a7b377c5d2b989925b4333fc980025fd3136'
+
+
+def pair_digest(bundles):
+    """Bind both targets, every relative path, signature and original file byte."""
+    inventory = {target: {name: store.digest(data) for name, data in files.items()}
+                 for target, files in bundles.items()}
+    return store.digest(json.dumps(inventory, sort_keys=True, separators=(',', ':')).encode())
+
+
+def validate_pair(state, manifest_bytes, bundles):
+    # Recompute from bytes even for imported packs. Neither a beta version
+    # string nor an archive's signer, hashes or origin may choose a key.
+    development = (state is not None and identity(state) == SEED_DEVICE
+                   and manifest_bytes is not None and store.digest(manifest_bytes) == SEED_MANIFEST_SHA256
+                   and pair_digest(bundles) == SEED_PAIR_SHA256)
+    return {t: _validate_files(t, bundles[t], development=development) for t in NAMES}
+
+
 def validate_files(target, files):
+    """Standalone carrier updates always require production signatures."""
+    return _validate_files(target, files, development=False)
+
+
+def _validate_files(target, files, *, development):
     ensure(target in NAMES, 'Unknown carrier target.')
     ensure(isinstance(files, dict) and 'Info.plist' in files, 'Missing carrier Info.plist.')
     info = plistlib.loads(files['Info.plist'])
@@ -120,9 +149,10 @@ def validate_files(target, files):
     ensure(info.get('CFBundleIdentifier') == 'com.apple.' + NAMES[target], "Wrong carrier bundle identity.")
     ensure(info.get('CFBundleDeviceFamily') == 'iPhone', "The bundle is not for iPhone.")
     version_tuple(info.get('CFBundleVersion'))
-    signatures = check_signatures(files)
+    signatures = _check_signatures(files, development=development)
     ensure(all(v['signature_valid'] for v in signatures.values()),
-           "An Apple carrier signature failed verification. "
+           f"An Apple carrier signature failed verification for {NAMES[target]} "
+           f"({sum(not g['signature_valid'] for g in signatures.values())}/{len(signatures)} groups). "
            "The bundle may be changed or use an unsupported signing key (including a beta key). "
            "An independently verified Apple key is required; do not bypass this check.")
     return info, signatures
@@ -133,12 +163,12 @@ def validate_entry(state, entry, objects):
     manifest_bytes = objects[entry['manifest']]
     image = validate_manifest(plistlib.loads(manifest_bytes), state)
     ensure(entry['filesystem_image'] == image, 'Payload filesystem image mismatch.')
-    bundles = {}
+    bundles = {t: {n: objects[sha] for n, sha in entry['bundles'][t]['files'].items()} for t in NAMES}
+    verified = validate_pair(state, manifest_bytes, bundles)
     board = state.hardware.lower().removesuffix('ap')
     for target in NAMES:
         metadata = entry['bundles'][target]
-        files = {name: objects[sha] for name, sha in metadata['files'].items()}
-        info, groups = validate_files(target, files)
+        info, groups = verified[target]
         ensure(metadata['version'] == info['CFBundleVersion'] and metadata['signature_groups'] == sorted(groups),
                'Bundle metadata does not match its signed files.')
         overrides = set(groups) - {'common'}
@@ -147,7 +177,6 @@ def validate_entry(state, entry, objects):
         if 'MinimumOSVersion' in info:
             ensure(version_tuple(state.version) >= version_tuple(info['MinimumOSVersion']),
                    'Carrier update requires a newer iOS version.')
-        bundles[target] = files
     return manifest_bytes, bundles
 
 
@@ -255,9 +284,10 @@ def save_payload(root, state, manifest_bytes, source, bundles, origin='firmware'
     record = {'device': identity(state), 'source_url': source, 'filesystem_image': image, 'origin': origin,
               'manifest': store.digest(manifest_bytes), 'sequence': 0, 'bundles': {}}
     objects = {record['manifest']: manifest_bytes}
+    verified = validate_pair(state, manifest_bytes, bundles)
     for target in NAMES:
         files = bundles[target]
-        info, signatures = validate_files(target, files)
+        info, signatures = verified[target]
         record['bundles'][target] = {'version': info['CFBundleVersion'], 'signature_groups': sorted(signatures),
                                      'files': {name: store.digest(data) for name, data in sorted(files.items())}}
         objects.update({store.digest(data): data for data in files.values()})
@@ -472,23 +502,20 @@ def extract_macos(image, work):
             timeout=120, capture=True)
     try:
         base = mount / 'System/Library/Carrier Bundles/iPhone'
-        bundles = {target: read_package(base / (name + '.bundle'))[1] for target, name in NAMES.items()}
-        for target, files in bundles.items():
-            validate_files(target, files)
-        return bundles
+        return {target: read_package(base / (name + '.bundle'))[1] for target, name in NAMES.items()}
     finally:
         # Do not force a detach or delete a possibly still mounted image.
         command(['/usr/bin/hdiutil', 'detach', mount], timeout=60, capture=True)
         marker.unlink()
 
 
-def extract_files(image, work, root):
+def extract_files(image, work, root, *, state=None, manifest_bytes=None):
     if platform.system() == 'Darwin':
-        return extract_macos(image, work)
-    from carrier_native import extract, prepare_tool
-    bundles = extract(image, work, prepare_tool(root, get_bytes, '7zip'), NAMES)
-    for target, files in bundles.items():
-        validate_files(target, files)
+        bundles = extract_macos(image, work)
+    else:
+        from carrier_native import extract, prepare_tool
+        bundles = extract(image, work, prepare_tool(root, get_bytes, '7zip'), NAMES)
+    validate_pair(state, manifest_bytes, bundles)
     return bundles
 
 
@@ -540,7 +567,7 @@ def setup_device(root, state, url=None, bundle_pack=None, refresh=False):
             image = image.with_suffix('')
             ensure(image.is_file(), 'Decrypted firmware image was not produced.')
             image.with_suffix(image.suffix + '.aea').unlink()
-        bundles = extract_files(image, work, root)
+        bundles = extract_files(image, work, root, state=state, manifest_bytes=manifest_bytes)
         destination = save_payload(root, state, manifest_bytes, url, bundles)
         describe_prepared(root, state)
         return destination

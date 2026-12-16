@@ -28,6 +28,14 @@ APPLE_PRODUCTION_P384 = bytes.fromhex(
     "ed7796dd138d3b8550e4eef9cf53490059e615cd260ed0d53f37c781ebd92efdd"
     "7c6779afa27cf617269d603a2eb544a61c45dfcd337643ebb4f28b548eaa97"
 )
+# Public development point, read from the named CarrierBundleUtilities
+# export in 24B119 and independently matched in 24D5036h. This key is
+# selected only for the specific pair pinned in carrier_payloads.py.
+APPLE_DEVELOPMENT_P384 = bytes.fromhex(
+    "0491fd89e6c211bbce45f3eabc9555433ea1731e77341fc6f8c794ffc8b6248c78"
+    "dbd0b00b7ec0c8932d1ad0a9ba6bc12f2c0098a2cf64f61f6aa77d3273276ecc70"
+    "f83e9676a4a8237d3336ecafc64c888968a8ce3c1635c321b3e57954ad9343"
+)
 MAX_BYTES = 10 * 1024 * 1024
 
 
@@ -94,6 +102,11 @@ def canonical_file(name, data):
 
 
 def check_signatures(files):
+    """Standalone audits always require production signatures."""
+    return _check_signatures(files, development=False)
+
+
+def _check_signatures(files, *, development):
     if (not isinstance(files, dict) or not files or len(files) > 100
             or not all(isinstance(n, str) and n and isinstance(v, bytes) for n, v in files.items())
             or sum(map(len, files.values())) > MAX_BYTES):
@@ -110,7 +123,8 @@ def check_signatures(files):
     actual_signatures = {n for n in files if n.startswith("signatures/")}
     if expected_signatures != actual_signatures:
         raise ValueError("Signature files do not correspond exactly to the payload groups")
-    key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP384R1(), APPLE_PRODUCTION_P384)
+    point = APPLE_DEVELOPMENT_P384 if development else APPLE_PRODUCTION_P384
+    key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP384R1(), point)
     results = {}
     digests = {}
     for group in ["common"] + sorted(set(grouped) - {"common"}):
