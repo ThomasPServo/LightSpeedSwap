@@ -1,0 +1,34 @@
+name: Check Apple manifests and representative restore images
+on:
+  push:
+    branches: ['diagnostics/universal-24d5036h']
+    paths: ['verify_models.py', 'models-24D5036h.json', '.github/workflows/verify-models.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [manifests, 'iPhone12,1', 'iPhone13,2']
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - run: python -m pip install '--only-binary=:all:' -c requirements.txt cryptography certifi
+      - if: matrix.target != 'manifests'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python .github/scripts/prepare_runner_space.py
+      - run: python -u verify_models.py "${{ matrix.target }}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: observed-${{ matrix.target }}
+          path: observations/*
+          if-no-files-found: error
+          retention-days: 7

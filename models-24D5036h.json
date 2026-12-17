@@ -1,0 +1,223 @@
+[
+  {
+    "models": {
+      "iPhone12,1": "N104AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/15c5f84e-6138-49bc-a568-e658f607064b/iPhone12,1_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11177444590
+  },
+  {
+    "models": {
+      "iPhone12,3": "D421AP",
+      "iPhone12,5": "D431AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/f2279785-b49e-4987-b070-3fbe7357c2cf/iPhone12,3,iPhone12,5_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11367942182
+  },
+  {
+    "models": {
+      "iPhone12,8": "D79AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/344982e3-c448-4197-a6f9-3de7327d6de5/iPhone12,8_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11145125654
+  },
+  {
+    "models": {
+      "iPhone13,1": "D52gAP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/e1e31b58-48fe-4f6c-947d-88725c506e9a/iPhone13,1_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11597239932
+  },
+  {
+    "models": {
+      "iPhone13,2": "D53gAP",
+      "iPhone13,3": "D53pAP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/36dbd3c3-37de-4504-9d98-88fd27dea0dc/iPhone13,2,iPhone13,3_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11705672484
+  },
+  {
+    "models": {
+      "iPhone13,4": "D54pAP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/d66f8f73-afd4-440a-9577-18df6e85cb2e/iPhone13,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11664703702
+  },
+  {
+    "models": {
+      "iPhone14,2": "D63AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/53988e74-0291-4f2e-89ef-ac4f9144203e/iPhone14,2_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11815612263
+  },
+  {
+    "models": {
+      "iPhone14,3": "D64AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/a3b3d3c9-6dfe-4a88-8d41-2daba4fe77ff/iPhone14,3_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11815613100
+  },
+  {
+    "models": {
+      "iPhone14,4": "D16AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/211f76b2-8a86-4081-adeb-a7caff79b35b/iPhone14,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11640685717
+  },
+  {
+    "models": {
+      "iPhone14,5": "D17AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/e27f776f-bd1e-41ac-8a1f-e3b9b289e417/iPhone14,5_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11614687507
+  },
+  {
+    "models": {
+      "iPhone14,6": "D49AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/bd4407cc-effb-4575-8c84-f98a30e773ea/iPhone14,6_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11304420929
+  },
+  {
+    "models": {
+      "iPhone14,7": "D27AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/7d57a0db-405f-437a-b99f-555d1368b8aa/iPhone14,7_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11635353814
+  },
+  {
+    "models": {
+      "iPhone14,8": "D28AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/93019b4b-83ff-4eee-8406-3f978fdf7412/iPhone14,8_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11634418289
+  },
+  {
+    "models": {
+      "iPhone15,2": "D73AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/97438841-8706-42ba-9900-86ee66022fe5/iPhone15,2_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11862689815
+  },
+  {
+    "models": {
+      "iPhone15,3": "D74AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/49905388-7bd0-4f44-a301-01912c59a2d3/iPhone15,3_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11836592867
+  },
+  {
+    "models": {
+      "iPhone15,4": "D37AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/e641dd9f-5801-42ad-a5f9-2d8b4abb46dd/iPhone15,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11848770566
+  },
+  {
+    "models": {
+      "iPhone15,5": "D38AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/ee101b72-6390-4c66-b0e0-1ebd4afa53cd/iPhone15,5_27.4_24D5036h_Restore.ipsw",
+    "bytes": 11848850500
+  },
+  {
+    "models": {
+      "iPhone16,1": "D83AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/47d80673-269c-4e3d-92c9-7308264c6b5c/iPhone16,1_27.4_24D5036h_Restore.ipsw",
+    "bytes": 12775218619
+  },
+  {
+    "models": {
+      "iPhone16,2": "D84AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/219dce88-7e31-439d-9fea-a63ab00a69ea/iPhone16,2_27.4_24D5036h_Restore.ipsw",
+    "bytes": 12775360450
+  },
+  {
+    "models": {
+      "iPhone17,1": "D93AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/0080b806-57dd-48d1-b67f-bd0f8397b9ce/iPhone17,1_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13204892886
+  },
+  {
+    "models": {
+      "iPhone17,2": "D94AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/1a1551b9-d3b1-4d22-af92-6560a2b3508b/iPhone17,2_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13204346714
+  },
+  {
+    "models": {
+      "iPhone17,3": "D47AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/9979e68b-a384-4ce2-aa2e-f5f5e6944617/iPhone17,3_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13096514217
+  },
+  {
+    "models": {
+      "iPhone17,4": "D48AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/e9c5bf0c-1401-4899-b3d3-d3eb8feda679/iPhone17,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13065014847
+  },
+  {
+    "models": {
+      "iPhone17,5": "V59AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/2164abda-738c-41a9-97a9-ea5cc8c47a30/iPhone17,5_27.4_24D5036h_Restore.ipsw",
+    "bytes": 12301523878
+  },
+  {
+    "models": {
+      "iPhone18,1": "V53AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/bfa09136-00ce-49a3-9fea-3c8a14130eb3/iPhone18,1_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13380049139
+  },
+  {
+    "models": {
+      "iPhone18,2": "V54AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/4d8cc9f4-3115-429b-a105-5f1b6bbeb7d7/iPhone18,2_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13363084829
+  },
+  {
+    "models": {
+      "iPhone18,3": "V57AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/e742a4d2-f4d4-475b-9cf0-71aee6ccd57c/iPhone18,3_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13412098577
+  },
+  {
+    "models": {
+      "iPhone18,4": "D23AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/c1d080f2-a549-4aaf-a45a-99feb51397d7/iPhone18,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13024117721
+  },
+  {
+    "models": {
+      "iPhone18,5": "V159AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/2ea0ee9e-8d43-487a-99a6-4f377d0fd7cf/iPhone18,5_27.4_24D5036h_Restore.ipsw",
+    "bytes": 13016688375
+  },
+  {
+    "models": {
+      "iPhone19,2": "V63AP",
+      "iPhone19,3": "V64AP",
+      "iPhone19,7": "V64sAP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/5238183c-6037-4da8-948e-894a8e067385/iPhone19,2,iPhone19,3,iPhone19,7_27.4_24D5036h_Restore.ipsw",
+    "bytes": 14223685216
+  },
+  {
+    "models": {
+      "iPhone19,4": "V68AP"
+    },
+    "url": "https://updates.cdn-apple.com/2026WinterSeed/09449693-88da-4dec-a883-4b183e974d55/iPhone19,4_27.4_24D5036h_Restore.ipsw",
+    "bytes": 14400197381
+  }
+]
