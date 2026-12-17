@@ -100,14 +100,13 @@ class DevelopmentTrust(unittest.TestCase):
                 name = 'common' if group == 'common' else 'overrides_' + group
                 signature = key.sign(bytes.fromhex(result['sha384']), ec.ECDSA(utils.Prehashed(hashes.SHA384())))
                 files['signatures/' + name + '.plist'] = plistlib.dumps({'CBSignature3': signature})
-        self.profile = ('iPhone19,3', 'v64ap', '27.4', '24D5036h')
         for change in (patch.object(audit, 'APPLE_DEVELOPMENT_P384', point),
                        self.pins(self.manifest, self.pair)):
             change.start()
             self.addCleanup(change.stop)
 
     def pins(self, raw, pair):
-        return patch.dict(p.SEED_PINS, {self.profile: (store.digest(raw), p.pair_digest(pair))})
+        return patch.object(p, '_portable_seeds', return_value={p.firmware_binding(self.st, raw, pair)})
 
     def save(self, pair):
         return p.save_payload(self.root, self.st, self.manifest, 'fixture', pair)

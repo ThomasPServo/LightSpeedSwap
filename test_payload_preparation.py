@@ -123,7 +123,7 @@ class PreparationStorageContracts(unittest.TestCase):
              patch.object(remote, 'CHUNK', 16384), patch.object(remote.time, 'sleep'), \
              patch.object(p, 'ensure_firmware_tools', return_value=Path('/fake/ipsw')), \
              patch.object(p, 'command', side_effect=decrypt), \
-             patch.object(p, 'extract_files', return_value=bundles), \
+             patch.object(p, '_read_image', return_value=bundles), \
              patch.object(p.shutil, 'disk_usage', return_value=SimpleNamespace(free=30 * 1024**3)), \
              contextlib.redirect_stdout(io.StringIO()):
             serve = fetch.side_effect

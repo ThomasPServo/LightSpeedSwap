@@ -16,6 +16,7 @@ import zipfile
 
 MAX_CACHE_BYTES = 8 * 1024 * 1024
 MAX_CACHE_ENTRIES = 8
+MAX_PORTABLE_ENTRIES = 64
 MAX_UNPACKED_BYTES = 128 * 1024 * 1024
 MAX_OBJECT_BYTES = 10 * 1024 * 1024
 MAX_MEMBERS = 4096
@@ -45,20 +46,28 @@ def compact(entries, objects):
     return {k: objects[k] for k in sorted(needed)}
 
 
-def encode(entries, objects):
+def encode(entries, objects, *, reproducible=False):
     objects = compact(entries, objects)
     out = io.BytesIO()
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        z.writestr('index.json', json.dumps({'schema': 1, 'entries': entries}, sort_keys=True, separators=(',', ':')))
+        def write(name, contents):
+            if reproducible:
+                info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+                info.create_system = 3
+                info.external_attr = 0o100600 << 16
+                z.writestr(info, contents, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+            else:
+                z.writestr(name, contents)
+        write('index.json', json.dumps({'schema': 1, 'entries': entries}, sort_keys=True, separators=(',', ':')))
         for key, data in objects.items():
             ensure(digest(data) == key, 'Object bytes do not match their digest.')
             ensure(len(data) <= MAX_OBJECT_BYTES, 'A carrier object exceeds the size limit.')
-            z.writestr('objects/' + key, data)
+            write('objects/' + key, data)
     ensure(sum(map(len, objects.values())) <= MAX_UNPACKED_BYTES, 'Bundle store exceeds the unpacked size limit.')
     return out.getvalue()
 
 
-def decode(data):
+def decode(data, *, portable=False):
     ensure(len(data) <= MAX_CACHE_BYTES, 'Bundle pack exceeds the 8 MiB size limit.')
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         members = z.infolist()
@@ -82,7 +91,10 @@ def decode(data):
                and index['schema'] == 1 and isinstance(index.get('entries'), dict),
                'Unsupported bundle pack schema. A newer format requires an app update.')
         entries = index['entries']
-        ensure(0 < len(entries) <= MAX_CACHE_ENTRIES, 'Unexpected number of bundle pack entries.')
+        # A portable collection may cover a whole OS release. Only the selected
+        # identity is ever imported, under the existing eight-entry cache limit.
+        limit = MAX_PORTABLE_ENTRIES if portable else MAX_CACHE_ENTRIES
+        ensure(0 < len(entries) <= limit, 'Unexpected number of bundle pack entries.')
         objects = {n[8:]: z.read(n) for n in names if n.startswith('objects/')}
     for key, value in objects.items():
         ensure(digest(value) == key, 'Bundle object changed: digest mismatch.')
@@ -104,11 +116,11 @@ def decode(data):
     return entries, objects
 
 
-def read(path):
+def read(path, *, portable=False):
     path = Path(path)
     ensure(not path.is_symlink(), 'Refusing a symlink at the bundle store path.')
     ensure(path.stat().st_size <= MAX_CACHE_BYTES, 'Bundle store exceeds the 8 MiB size limit.')
-    return decode(path.read_bytes())
+    return decode(path.read_bytes(), portable=portable)
 
 
 def atomic_write(path, data):

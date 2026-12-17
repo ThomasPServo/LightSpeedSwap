@@ -3,6 +3,9 @@
 Host-only operations. No device service, restore, backup, or installation.
 macOS uses a read-only APFS mount; Windows/Linux use a pinned native APFS reader.
 """
+from functools import lru_cache
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -32,7 +35,7 @@ IPSW_BINARY_DIGESTS = {
     "arm64": "c3ae23e24c817c2b4a24e9b908ec2be6f5cd544d91986f4f77ea23c3aaa0d9fc",
     "x86_64": "8275526c9e923778ca4cb0ed6f56f9c7a5faa3993557d6841b9352935742838c",
 }
-BUNDLED_SHA256 = "1e31982747014f56e55133d6bc7bdf45793642ea40d964dcd8d2256489fdb5d9"
+BUNDLED_SHA256 = "ba0084366c00c03f919154b17cc2d334418dcb12f2dc00f6c112f1792fb6f596"
 
 
 def ensure(ok, text):
@@ -69,8 +72,9 @@ def load_bundled(root):
     path = Path(root) / 'bundled.carrierpack'
     ensure(path.is_file() and not path.is_symlink(), 'The included bundle pack is missing.')
     ensure(path.stat().st_size <= store.MAX_CACHE_BYTES, 'The included bundle pack is too large.')
-    ensure(store.digest(path.read_bytes()) == BUNDLED_SHA256, 'The included bundle pack changed.')
-    return store.read(path)
+    data = path.read_bytes()
+    ensure(store.digest(data) == BUNDLED_SHA256, 'The included bundle pack changed.')
+    return store.decode(data, portable=True)
 
 
 def locate(root, state, *, for_update=False):
@@ -88,7 +92,7 @@ def locate(root, state, *, for_update=False):
     if len(candidates) == 2:
         versions = []
         for _, (entries, objects), _ in candidates:
-            validate_entry(state, entries[key], objects)
+            validate_entry(state, entries[key], objects, root=root)
             versions.append({target: version_tuple(entries[key]['bundles'][target]['version']) for target in NAMES})
         # An app update can ship a newer pair than the local cache. Prefer a
         # complete pair that does not regress either target; never mix editions
@@ -112,23 +116,20 @@ class MissingPayload(ValueError):
     pass
 
 
-# Each device gets one matched BuildManifest and complete carrier pair.
-# A shared build number or a hash from another row cannot select a key.
-SEED_PINS = {
-    ('iPhone19,3', 'v64ap', '27.4', '24D5036h'): (
-        '336af2ba0d0d5329f3f24488edfd2f967c9021a17cd7a5bfc24b16b7d7616e2a',
-        '81a5ed7e535193f4ba45c6797947a7b377c5d2b989925b4333fc980025fd3136',
-    ),
-    ('iPhone18,2', 'v54ap', '27.4', '24D5036h'): (
-        '8f7d75c0aee1a64e89a3f1d23ea499139c1c367b13ca5d572db04d673aac1dc2',
-        '286693ca589709e1a0ea78a1a16df355040d790567dc46b8cee3e199e94a6eb8',
-    ),
-}
+@lru_cache(maxsize=1)
+def _portable_seeds():
+    """Use only the checksum-pinned archive shipped alongside this code.
+
+    Bind every byte of each included pair. Production takes precedence
+    and every signature group is still checked at each use.
+    """
+    entries, objects = load_bundled(Path(__file__).resolve().parent)
+    return frozenset(_binding(key, entry['manifest'], _entry_files(entry, objects))
+                     for key, entry in entries.items())
 
 
-def seed_pins(state):
-    device = identity(state)
-    return SEED_PINS.get((device['product'], device['hardware'], device['version'], device['build']))
+def _entry_files(entry, objects):
+    return {t: {n: objects[sha] for n, sha in entry['bundles'][t]['files'].items()} for t in NAMES}
 
 
 def pair_digest(bundles):
@@ -138,13 +139,56 @@ def pair_digest(bundles):
     return store.digest(json.dumps(inventory, sort_keys=True, separators=(',', ':')).encode())
 
 
-def validate_pair(state, manifest_bytes, bundles):
-    # Recompute from bytes even for imported packs. Neither a beta version
-    # string nor an archive's signer, hashes or origin may choose a key.
-    pins = seed_pins(state) if state is not None else None
-    development = (pins is not None and manifest_bytes is not None
-                   and store.digest(manifest_bytes) == pins[0] and pair_digest(bundles) == pins[1])
-    return {t: _validate_files(t, bundles[t], development=development) for t in NAMES}
+def _binding(device_hash, manifest_hash, bundles):
+    """Hash three fixed-length SHA-256 hex strings."""
+    return store.digest((device_hash + manifest_hash + pair_digest(bundles)).encode())
+
+
+def firmware_binding(state, raw, bundles):
+    return _binding(store.entry_key(identity(state)), store.digest(raw), bundles)
+
+
+class SignatureError(ValueError):
+    """A well-formed carrier group did not verify with the selected key."""
+
+
+class UnverifiedCache(ValueError):
+    """Local proof is missing or does not authenticate the original files."""
+
+
+def _local_proof(root, binding, *, create=False):
+    # The random key never leaves the host's private state directory. The
+    # receipt is useful only here, even if an exported pack is copied.
+    path = cache_path(root).parent / 'firmware.key'
+    if create and not path.exists():
+        with store.lock(path):
+            if not path.exists():
+                store.atomic_write(path, os.urandom(32))
+    if not path.exists():
+        return None
+    ensure(not path.is_symlink() and path.is_file() and path.stat().st_size == 32,
+           'Invalid local firmware verification key.')
+    return hmac.digest(path.read_bytes(), binding.encode(), 'sha256').hex()
+
+
+def validate_pair(state, manifest_bytes, bundles, *, root=None, proof=None):
+    # Try the production key for the whole pair, even on a developer build.
+    # A failed group never inherits a signer from another group or target.
+    try:
+        return {t: validate_files(t, bundles[t]) for t in NAMES}
+    except SignatureError:
+        if state is None or manifest_bytes is None:
+            raise
+        binding = firmware_binding(state, manifest_bytes, bundles)
+        if binding not in _portable_seeds():
+            if root is None or proof is None:
+                raise
+            expected = _local_proof(root, binding)
+            if not (expected and isinstance(proof, str) and store.HEX.fullmatch(proof)
+                    and hmac.compare_digest(proof, expected)):
+                raise UnverifiedCache('Beta files do not match a verified download on this computer. '
+                                      'Run setup-device --refresh without a pack to verify the Apple firmware.')
+        return {t: _validate_files(t, bundles[t], development=True) for t in NAMES}
 
 
 def validate_files(target, files):
@@ -161,39 +205,46 @@ def _validate_files(target, files, *, development):
     ensure(info.get('CFBundleDeviceFamily') == 'iPhone', "The bundle is not for iPhone.")
     version_tuple(info.get('CFBundleVersion'))
     signatures = _check_signatures(files, development=development)
-    ensure(all(v['signature_valid'] for v in signatures.values()),
-           f"An Apple carrier signature failed verification for {NAMES[target]} "
-           f"({sum(not g['signature_valid'] for g in signatures.values())}/{len(signatures)} groups). "
-           "The bundle may be changed or use an unsupported signing key (including a beta key). "
-           "An independently verified Apple key is required; do not bypass this check.")
+    failed = sum(not g['signature_valid'] for g in signatures.values())
+    if failed:
+        raise SignatureError(
+            f"An Apple carrier signature failed verification for {NAMES[target]} "
+            f"({failed}/{len(signatures)} groups). "
+            "The bundle may be changed or use an unsupported signing key (including a beta key). "
+            "An independently verified Apple key is required; do not bypass this check.")
     return info, signatures
 
 
-def validate_entry(state, entry, objects):
+def validate_entry(state, entry, objects, *, root=None):
     ensure(entry['device'] == identity(state), 'Payload identity does not match this phone.')
     manifest_bytes = objects[entry['manifest']]
     image = validate_manifest(plistlib.loads(manifest_bytes), state)
     ensure(entry['filesystem_image'] == image, 'Payload filesystem image mismatch.')
-    bundles = {t: {n: objects[sha] for n, sha in entry['bundles'][t]['files'].items()} for t in NAMES}
-    verified = validate_pair(state, manifest_bytes, bundles)
-    board = state.hardware.lower().removesuffix('ap')
+    bundles = _entry_files(entry, objects)
+    verified = validate_pair(state, manifest_bytes, bundles, root=root, proof=entry.get('firmware_proof'))
+    _check_compatibility(state, verified)
     for target in NAMES:
         metadata = entry['bundles'][target]
         info, groups = verified[target]
         ensure(metadata['version'] == info['CFBundleVersion'] and metadata['signature_groups'] == sorted(groups),
                'Bundle metadata does not match its signed files.')
+    return manifest_bytes, bundles
+
+
+def _check_compatibility(state, verified):
+    board = state.hardware.lower().removesuffix('ap')
+    for info, groups in verified.values():
         overrides = set(groups) - {'common'}
         ensure(not overrides or any(board in group.lower().split('_') for group in overrides),
                'Signed override groups do not include this hardware board.')
         if 'MinimumOSVersion' in info:
             ensure(version_tuple(state.version) >= version_tuple(info['MinimumOSVersion']),
                    'Carrier update requires a newer iOS version.')
-    return manifest_bytes, bundles
 
 
 def read_cached(root, state, target):
     _, (entries, objects), key = locate(root, state)
-    _, bundles = validate_entry(state, entries[key], objects)
+    _, bundles = validate_entry(state, entries[key], objects, root=root)
     return bundles[target]
 
 
@@ -201,7 +252,7 @@ def update_status(root, state):
     """Compare verified local files with one reported line; no online freshness claim."""
     source, (entries, objects), key = locate(root, state)
     entry = entries[key]
-    validate_entry(state, entry, objects)
+    validate_entry(state, entry, objects, root=root)
     line = getattr(state, 'line', None)
     active = str(line.get('CFBundleVersion', '')) if line else ''
     current = str(line.get('CFBundleIdentifier', '')) if line else ''
@@ -236,17 +287,23 @@ def update_status(root, state):
 
 def export_pack(root, state, output):
     _, content, key = locate(root, state)
-    validate_entry(state, content[0][key], content[1])
+    validate_entry(state, content[0][key], content[1], root=root)
     return store.export_entry(content, key, output)
 
 
 def import_pack(root, state, path):
-    entries, objects = store.read(path)
+    entries, objects = store.read(path, portable=True)
     key = store.entry_key(identity(state))
     ensure(key in entries, 'The bundle pack has no entry for this exact model/board/iOS/build.')
-    manifest_bytes, bundles = validate_entry(state, entries[key], objects)
+    manifest_bytes, bundles = validate_entry(state, entries[key], objects, root=root)
     return save_payload(root, state, manifest_bytes, entries[key]['source_url'], bundles,
-                        origin=entries[key].get('origin', 'firmware'))
+                        origin=entries[key].get('origin', 'firmware'), proof=entries[key].get('firmware_proof'))
+
+
+INSTALL_VARIANTS = frozenset({
+    'Customer Erase Install (IPSW)', 'Customer Upgrade Install (IPSW)',
+    'Developer Erase Install (IPSW)', 'Developer Upgrade Install (IPSW)',
+})
 
 
 def validate_manifest(manifest, state):
@@ -269,9 +326,7 @@ def validate_manifest(manifest, state):
         if (info['DeviceClass'].lower() != expected['hardware']
                 or candidate.get('Ap,ProductType', expected['product']) != expected['product']):
             continue
-        if info.get('Variant') not in {
-                'Customer Erase Install (IPSW)', 'Customer Upgrade Install (IPSW)',
-                'Developer Erase Install (IPSW)', 'Developer Upgrade Install (IPSW)'}:
+        if info.get('Variant') not in INSTALL_VARIANTS:
             continue
         component = candidate.get('Manifest')
         for part in ('OS', 'Info'):
@@ -288,25 +343,36 @@ def validate_manifest(manifest, state):
     return name
 
 
-def save_payload(root, state, manifest_bytes, source, bundles, origin='firmware'):
+def save_payload(root, state, manifest_bytes, source, bundles, origin='firmware', *, proof=None):
     """Validate the full pair, deduplicate bytes, and atomically bound the cache."""
     manifest = plistlib.loads(manifest_bytes)
     image = validate_manifest(manifest, state)
     record = {'device': identity(state), 'source_url': source, 'filesystem_image': image, 'origin': origin,
               'manifest': store.digest(manifest_bytes), 'sequence': 0, 'bundles': {}}
     objects = {record['manifest']: manifest_bytes}
-    verified = validate_pair(state, manifest_bytes, bundles)
+    verified = validate_pair(state, manifest_bytes, bundles, root=root, proof=proof)
+    if proof is not None:
+        binding = firmware_binding(state, manifest_bytes, bundles)
+        if binding not in _portable_seeds() and proof == _local_proof(root, binding):
+            record['firmware_proof'] = proof
     for target in NAMES:
         files = bundles[target]
         info, signatures = verified[target]
         record['bundles'][target] = {'version': info['CFBundleVersion'], 'signature_groups': sorted(signatures),
                                      'files': {name: store.digest(data) for name, data in sorted(files.items())}}
         objects.update({store.digest(data): data for data in files.values()})
-    validate_entry(state, record, objects)
+    validate_entry(state, record, objects, root=root)
 
     def prevent_downgrade(previous, previous_objects):
         # Compare versions in signed Info.plist, never unvalidated index labels.
-        validate_entry(state, previous, previous_objects)
+        try:
+            validate_entry(state, previous, previous_objects, root=root)
+        except UnverifiedCache:
+            # A fresh download can restore missing local trust only for
+            # byte-identical files. Never discard an unverifiable version.
+            if proof is None:
+                raise
+            validate_entry(state, dict(previous, firmware_proof=proof), previous_objects, root=root)
         for target in NAMES:
             ensure(version_tuple(record['bundles'][target]['version']) >=
                    version_tuple(previous['bundles'][target]['version']),
@@ -330,7 +396,7 @@ def import_carrier_updates(root, state, mvno, wholesale):
     """Accept an original signed update pair for already prepared exact firmware."""
     _, (entries, objects), key = locate(root, state, for_update=True)
     entry = entries[key]
-    manifest_bytes, previous = validate_entry(state, entry, objects)
+    manifest_bytes, previous = validate_entry(state, entry, objects, root=root)
     bundles = {target: read_package(path)[1] for target, path in
                (('mvno', mvno), ('wholesale', wholesale))}
     active_version = str((state.line or {}).get('CFBundleVersion', ''))
@@ -520,14 +586,54 @@ def extract_macos(image, work):
         marker.unlink()
 
 
-def extract_files(image, work, root, *, state=None, manifest_bytes=None):
+def _read_image(image, work, root):
     if platform.system() == 'Darwin':
-        bundles = extract_macos(image, work)
-    else:
-        from carrier_native import extract, prepare_tool
-        bundles = extract(image, work, prepare_tool(root, get_bytes, '7zip'), NAMES)
+        return extract_macos(image, work)
+    from carrier_native import extract, prepare_tool
+    return extract(image, work, prepare_tool(root, get_bytes, '7zip'), NAMES)
+
+
+def extract_files(image, work, root, *, state=None, manifest_bytes=None):
+    """Portable pack builder. No local enrollment from an arbitrary image."""
+    bundles = _read_image(image, work, root)
     validate_pair(state, manifest_bytes, bundles)
     return bundles
+
+
+def developer_os_digest(manifest, state):
+    """Require an explicit developer OS for this exact product and board."""
+    image = validate_manifest(manifest, state)
+    matches = []
+    for row in manifest['BuildIdentities']:
+        info = row['Info']
+        if (info['DeviceClass'].lower() != state.hardware.lower()
+                or row.get('Ap,ProductType', state.product) != state.product
+                or info.get('Variant') not in INSTALL_VARIANTS):
+            continue
+        component = row['Manifest']['OS']
+        contents = info.get('VariantContents')
+        if ('Ap,ProductType' not in row or not info['Variant'].startswith('Developer ')
+                or info.get('BuildNumber') != state.build
+                or not isinstance(contents, dict) or contents.get('OS') != 'Development'
+                or component.get('Trusted') is not True or component['Info']['Path'] != image):
+            return None
+        if component['Info'].get('HashMethod') != 'sha2-384':
+            return None
+        matches.append(component.get('Digest'))
+    if matches and all(isinstance(d, bytes) and len(d) == 48 and d == matches[0] for d in matches):
+        return matches[0]
+    return None
+
+
+def _verify_os_image(image, expected):
+    # Apple's Digest covers the decrypted DMG. Check the complete file,
+    # including any bytes recovered from a local download checkpoint.
+    actual = hashlib.sha384()
+    with image.open('rb') as source:
+        for chunk in iter(lambda: source.read(4 * 1024**2), b''):
+            actual.update(chunk)
+    ensure(hmac.compare_digest(actual.digest(), expected),
+           'Decrypted firmware SHA-384 does not match the Apple manifest. No carrier files cached.')
 
 
 def describe_prepared(root, state):
@@ -559,7 +665,7 @@ def setup_device(root, state, url=None, bundle_pack=None, refresh=False):
             pass
         else:
             return cache_path(root) if prepared['source'] == 'cached' else Path(root) / 'bundled.carrierpack'
-    url = apple_url(url) if url else firmware_url(state)
+    url = apple_url(url or firmware_url(state))
     tool = ensure_firmware_tools(root)
     parent = data_root(root) / '.carrier-cache'
     parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -570,7 +676,8 @@ def setup_device(root, state, url=None, bundle_pack=None, refresh=False):
         from carrier_remote import RemoteFirmware
         with RemoteFirmware(url) as archive:
             manifest_bytes = archive.manifest()
-            image_name = validate_manifest(plistlib.loads(manifest_bytes), state)
+            manifest = plistlib.loads(manifest_bytes)
+            image_name = validate_manifest(manifest, state)
             image = work / image_name
             archive.download_image(image_name, image, resume_dir=parent)
         if image.suffix == '.aea':
@@ -578,8 +685,27 @@ def setup_device(root, state, url=None, bundle_pack=None, refresh=False):
             image = image.with_suffix('')
             ensure(image.is_file(), 'Decrypted firmware image was not produced.')
             image.with_suffix(image.suffix + '.aea').unlink()
-        bundles = extract_files(image, work, root, state=state, manifest_bytes=manifest_bytes)
-        destination = save_payload(root, state, manifest_bytes, url, bundles)
+        expected = developer_os_digest(manifest, state)
+        if expected is not None:
+            print('Verifying the decrypted Apple firmware image...', flush=True)
+            _verify_os_image(image, expected)
+        bundles = _read_image(image, work, root)
+        proof = None
+        try:
+            validate_pair(state, manifest_bytes, bundles)
+        except SignatureError:
+            # This is the only enrollment path: a fresh Apple HTTPS restore
+            # image, after exact manifest selection and successful extraction.
+            # No imported files, archive metadata or caller-provided keys.
+            binding = firmware_binding(state, manifest_bytes, bundles)
+            if binding in _portable_seeds() or expected is None:
+                raise
+            verified = {t: _validate_files(t, bundles[t], development=True) for t in NAMES}
+            _check_compatibility(state, verified)
+            proof = _local_proof(root, binding, create=True)
+            print('Verified both beta bundles against the Apple development key. '
+                  'This computer can reuse the verified files offline.', flush=True)
+        destination = save_payload(root, state, manifest_bytes, url, bundles, proof=proof)
         describe_prepared(root, state)
         return destination
     finally:

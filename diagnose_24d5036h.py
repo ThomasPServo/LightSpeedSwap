@@ -96,7 +96,7 @@ def firmware(directory, board):
     state = SimpleNamespace(**report['device'])
     entry = entries[store.entry_key(payloads.identity(state))]
     raw, bundles = payloads.validate_entry(state, entry, objects)
-    payloads.ensure((store.digest(raw), payloads.pair_digest(bundles)) == payloads.seed_pins(state),
+    payloads.ensure(payloads.firmware_binding(state, raw, bundles) in payloads._portable_seeds(),
                     'Manifest or carrier pair differs from the verified firmware for this device')
     for target, files in bundles.items():
         old = audit.check_signatures(files)

@@ -28,53 +28,38 @@ the original signed carrier files. It does not modify the signed settings.
 
 ## Download and run
 
-Download [LightSpeedSwap.pyz from the latest release](https://github.com/ThomasPServo/LightSpeedSwap/releases/latest/download/LightSpeedSwap.pyz)
-and its [SHA256SUMS.txt](https://github.com/ThomasPServo/LightSpeedSwap/releases/latest/download/SHA256SUMS.txt).
-The [release page](https://github.com/ThomasPServo/LightSpeedSwap/releases/latest)
-includes the release notes and source archives.
-This is a universal **Python zipapp**, not a native standalone executable.
-Python 3.9+ starts it; explicit one-time setup prepares a private Python 3.11+
-runtime with the tested dependencies. Python and dependencies are not embedded
-in the small app download.
+**Universal test build for iOS 27.4 beta (24D5036h).** Download
+[LightSpeedSwap.pyz](dist/LightSpeedSwap.pyz) with **Download raw file**.
+Check it against [SHA256SUMS.txt](dist/SHA256SUMS.txt). Version
+`0.7.5+universal.test1` includes the original 74.5.1 MVNO and Wholesale
+files for all **35 iPhone identifiers** in this build's 31 Apple restore
+images. The CLI selects the exact model and board automatically. No
+separate carrier pack or firmware download is needed on this build.
 
-**iPhone 17 Pro Max test build for [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5).**
-For `iPhone18,2 / V54AP / 27.4 / 24D5036h`, choose **Download raw file** for
-[the test CLI](dist/LightSpeedSwap.pyz), its [test checksum](dist/SHA256SUMS.txt)
-and the [V54AP carrier pack](packs/24D5036h/LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack).
-Save the files in the same folder. The published 0.7.5 CLI cannot verify this pack. Keep your existing cache and receipts.
-Run `status` first to identify your line. In the report, Verizon is on `kOne`
-and Wholesale is on `kTwo`. Substitute your own T-Mobile slot if it differs.
+The [published release](https://github.com/ThomasPServo/LightSpeedSwap/releases/latest)
+has separate downloads and checksums. Keep your state folder when replacing
+the CLI so your cache and restoration receipts carry over. Python 3.9+ can
+launch the zipapp. One-time setup prepares a private Python 3.11+ runtime.
+Windows users can substitute `py -3` for `python3`.
 
 ```sh
 python3 LightSpeedSwap.pyz setup
 python3 LightSpeedSwap.pyz status
-python3 LightSpeedSwap.pyz setup-device --slot kTwo --bundle-pack LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack
-python3 LightSpeedSwap.pyz status --slot kTwo
-```
-
-These commands prepare the files without installing them. On Wholesale 74.0,
-look for `refresh_available` with prepared version 74.5.1. The unselected
-dual-SIM view may show no SIM identifiers. Check the selected line before
-attempting a refresh. Physical activation on this model remains unconfirmed.
-
-**0.7.5 fixes [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4) on iPhone 18 Pro Max running iOS 27.4 beta (24D5036h).**
-Replace the old `.pyz` and run `setup`, then `setup-device` and `status`. Keep
-the state folder to preserve your cache and restoration receipts.
-
-If `status` shows **iPhone19,3 / V64AP / 27.4 / 24D5036h**, you can skip the
-large firmware download. Save the [72 KB carrier pack](https://raw.githubusercontent.com/ThomasPServo/LightSpeedSwap/v0.7.5/packs/24D5036h/LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack)
-in the same folder as the CLI and run the following commands. Windows users
-can substitute `py -3` for `python3`.
-
-```sh
-python3 LightSpeedSwap.pyz setup
-python3 LightSpeedSwap.pyz setup-device --bundle-pack LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack
+python3 LightSpeedSwap.pyz setup-device
 python3 LightSpeedSwap.pyz status
 ```
 
-Both prepared bundles should show 74.5.1. Preparation leaves the phone unchanged.
-If you already installed Wholesale with the issue #4 test build, check its
-active version before attempting another install.
+These commands leave the phone unchanged. With two lines, use the exact
+slot from `status` for the line you intend to update. In [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5),
+Verizon was on `kOne` and Wholesale was on `kTwo`, so the line check was
+`python3 LightSpeedSwap.pyz status --slot kTwo`. Include the same `--slot`
+on a switch. A line on Wholesale 74.0 should show `refresh_available`
+with prepared version 74.5.1. An unselected dual-SIM view can hide SIM identifiers.
+
+The [issue #4 reporter](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
+confirmed a Wholesale refresh after restart on iPhone 18 Pro Max. The other
+24D5036h models have firmware and packaging tests. Check [validation results](VALIDATION.md)
+for the limits of physical testing.
 
 **iPhone 18 Pro Max on iOS 27.3 beta 2 (24C5049f).** If `status` shows
 `iPhone19,3 / V64AP` and this build, download the
@@ -179,10 +164,20 @@ still stop at signature verification until an Apple key is independently
 verified and supported. Deriving a key from the supplied bundle's signatures
 does not prove Apple signed it. There is no signature-bypass option.
 
-This build uses Apple's development key only for the two verified 24D5036h
-pairs above. Each device identity must match its own manifest and complete
-original file inventory. Other builds and standalone carrier updates require production
-signatures. See [the verification record](VALIDATION.md) for details.
+For developer firmware, the CLI first checks the production signatures.
+If needed, it can verify **every group in both bundles** with Apple's
+independently identified development key. For included files, it binds
+the exact device identity, manifest, and every byte of the original pair
+to the checksum-verified archive shipped with the CLI.
+
+On an unfamiliar developer build, run `setup-device` on the computer you
+will use. The CLI checks Apple's HTTPS restore image, the explicit developer
+installation identity, and the decrypted system image's SHA-384 against
+the manifest. Only after both bundles pass the signature and board checks
+does it record local verification for that exact pair. This works without
+adding a model to a list. An unknown key, mismatched image or unsupported
+layout stops preparation. Standalone IPCC updates still require production
+signatures.
 
 Prepared payloads occupy **one compressed, deduplicated cache**, capped at
 **8 MiB and eight exact model/build entries**. An entry contains both directions.
@@ -190,8 +185,9 @@ The oldest prepared entries are evicted automatically when necessary. Oversized
 new entries or failed writes leave the previous cache intact. Unknown cache
 schemas stop with an explicit update requirement.
 
-The included seven-model/build pack is 362,992 bytes: 39 unique objects replace
-116 file references. The complete CLI is under 500 KiB.
+The built-in archive holds 42 model/build entries, including the seven
+previous combinations. A portable collection can hold up to 64 entries
+within the same 8 MiB file limit. An import caches only the matching pair.
 
 ```sh
 python3 LightSpeedSwap.pyz cache info
@@ -200,10 +196,16 @@ python3 LightSpeedSwap.pyz export-pack --output MyPhone.carrierpack
 python3 LightSpeedSwap.pyz setup-device --bundle-pack MyPhone.carrierpack
 ```
 
-Exported packs contain original signed files and public firmware metadata,
-not SIM identifiers or a backup. Imports need no firmware download. Only import
-packs you prepared or trust: carrier signatures authenticate the carrier bytes,
-not an arbitrary pack author's firmware labels. Export never overwrites a file.
+Exports contain the original files and public firmware metadata. No SIM
+identifiers are included. Export never overwrites a file. Use packs from
+sources you trust. Production-signed pairs and verified pairs included
+with this CLI are portable across computers.
+
+A newly verified developer pair outside the built-in collection carries
+a local receipt. Its private key stays in the verifying computer's state
+folder. On another computer, run `setup-device` to verify that firmware
+directly. If a local key was lost, `setup-device --refresh` can revalidate
+the same original files. Keep your state folder when upgrading.
 
 The `.pyz` stores its private runtime and cache under:
 
@@ -287,8 +289,14 @@ python3 LightSpeedSwap.pyz switch --to wholesale
 
 The CLI verifies the pack again against the connected phone's exact model,
 board, version, and build. The same pack supports `--to mvno`. The workflow
-does not contact a phone or create a SIM selector. The existing CLI already
-supports this import; no app update is needed.
+does not contact a phone or create a SIM selector. This portable builder
+accepts production signatures and exact developer pairs already verified
+in its CLI. For a new developer pair, use local `setup-device` instead.
+
+To combine verified single-device packs for the same build, run
+`python3 build_universal_pack.py --output Combined.carrierpack First.carrierpack Second.carrierpack`
+from a source checkout. The combiner checks each input and deduplicates
+identical files. A local verification receipt cannot confer portable trust.
 
 The job fetches a fresh firmware image even if that identity is included in the
 CLI. It checks the manifest, complete downloaded ZIP member CRC, both original

@@ -1,3 +1,50 @@
+# Universal iPhone coverage for iOS 27.4 beta (24D5036h)
+
+The [restore catalog](https://github.com/ThomasPServo/LightSpeedSwap/blob/87d3197133ad8944d34fbbe3fab1f02071ca956b/models-24D5036h.json) lists 35 iPhone identifiers and 31 Apple IPSWs.
+The [manifest check](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/50165145838/job/154698239457)
+matched the product, board, iOS version and build for every device.
+Both developer install variants pointed to the same OS image for each device.
+The iPhone 11 Pro and Pro Max share an image, as do the 12 and 12 Pro.
+The third shared image covers `iPhone19,2`, `iPhone19,3` and `iPhone19,7`.
+Each device still has its own exact record.
+
+The [iPhone 11 and 12 checks](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/50165145838),
+[additional 27 restore images](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/50165527635)
+and the two earlier firmware investigations below cover all 31 images.
+Each device record contains the original MVNO and Wholesale 74.5.1 files.
+For every record, both common signatures and every supplied override signature
+verified with the independently identified Apple key. Counting the shared files
+once per model gives **146 signature groups** across the 70 bundles.
+The pack also preserves the previous seven exact device/build combinations.
+
+| Verified file | SHA-256 |
+| --- | --- |
+| [Built-in carrier collection](bundled.carrierpack) | `ba0084366c00c03f919154b17cc2d334418dcb12f2dc00f6c112f1792fb6f596` |
+| [Universal test CLI](dist/LightSpeedSwap.pyz) | `b2516005d771594be45a72ed729aa1c212a5b00c8e86bf276d56210e8d0e05b0` |
+
+[Offline tests](test_24d5036h_devices.py) check selection without firmware
+tools or a network request and compare each generated IPCC with its original
+Apple files. The 35 models describe **firmware coverage**. The device reports
+below remain the evidence for activation, restarts and cellular behavior.
+
+## Previously unseen developer firmware
+
+On iPhone 11 and iPhone 12 images, SHA-384 of the decrypted DMG matched
+the manifest's OS digest. The encrypted AEA had a different digest.
+The CLI verifies the decrypted image before reading a new developer pair.
+It requires an exact developer install identity, a trusted OS component,
+matching board overrides, acceptable carrier versions and one valid Apple
+signer across both targets. It never extracts a trusted public key from a pack.
+
+[Simulated downloads](test_dynamic_firmware.py) use genuine signed Apple carrier
+bytes with synthetic OS data and an unlisted product or build. They cover
+a changed OS digest, unsupported board, conflicting identities, mixed signers,
+an altered inventory, offline reuse, transfer to another computer, and loss of
+the local verification key. A local HMAC receipt binds the normalized device
+identity, original manifest and both complete carrier inventories. A computer
+with a different state directory must verify an unfamiliar developer pair
+from Apple itself. Signature verification still runs on every cache read.
+
 # iPhone 17 Pro Max test build for [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5)
 
 **iPhone18,2 / V54AP / iOS 27.4 beta / 24D5036h**
@@ -9,7 +56,7 @@ signature groups, reproducing the report. Both original 74.5.1 bundles
 verify under the same independently identified Apple development key
 documented below. Both `common` and `V53_V54_V57` passed for each bundle.
 The rebuilt CLI rejected a one-byte change to each of the 13 carrier files
-in turn and preserved the original cache. Each board has its own manifest and carrier file hashes.
+in turn and preserved the original cache. The two reports used different manifests and carrier file hashes.
 
 | Input | SHA-256 |
 | --- | --- |

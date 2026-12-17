@@ -207,7 +207,7 @@ class UpdateLifecycle(unittest.TestCase):
              patch.object(p, 'firmware_url', return_value='https://updates.cdn-apple.com/test.ipsw'), \
              patch.object(p, 'ensure_firmware_tools', return_value='/test/ipsw'), \
              patch.object(p, 'command', side_effect=decrypt), \
-             patch.object(p, 'extract_files', return_value=incoming), \
+             patch.object(p, '_read_image', return_value=incoming), \
              contextlib.redirect_stdout(io.StringIO()):
             return p.setup_device(self.root, self.st, refresh=True)
 
