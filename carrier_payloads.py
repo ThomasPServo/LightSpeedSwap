@@ -424,7 +424,7 @@ def apple_url(url):
 
 
 def get_bytes(url, limit):
-    request = urllib.request.Request(url, headers={'User-Agent': 'LightSpeedSwap/0.7.5 (local firmware importer)'})
+    request = urllib.request.Request(url, headers={'User-Agent': 'LightSpeedSwap/0.7.6 (local firmware importer)'})
     with urllib.request.urlopen(request, timeout=45, context=https_context()) as response:
         data = response.read(limit + 1)
     ensure(len(data) <= limit, "Download exceeded the expected size.")

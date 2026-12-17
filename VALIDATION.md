@@ -20,7 +20,7 @@ The pack also preserves the previous seven exact device/build combinations.
 | Verified file | SHA-256 |
 | --- | --- |
 | [Built-in carrier collection](bundled.carrierpack) | `ba0084366c00c03f919154b17cc2d334418dcb12f2dc00f6c112f1792fb6f596` |
-| [Universal test CLI](dist/LightSpeedSwap.pyz) | `b2516005d771594be45a72ed729aa1c212a5b00c8e86bf276d56210e8d0e05b0` |
+| [LightSpeedSwap 0.7.6](dist/LightSpeedSwap.pyz) | `9c3471e5fe26bed8d9b651535659f9d14f4057845b264c2527b22e822ba52938` |
 
 [Offline tests](test_24d5036h_devices.py) check selection without firmware
 tools or a network request and compare each generated IPCC with its original
@@ -28,6 +28,12 @@ Apple files. The 35 models describe **firmware coverage**. The device reports
 below remain the evidence for activation, restarts and cellular behavior.
 
 ## Previously unseen developer firmware
+
+The [iPhone SE firmware trial](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/50170506434/job/154716969082)
+used a pre-release build with the built-in developer approvals withheld.
+It downloaded the Apple restore image, checked the decrypted OS digest
+and verified both signed bundles. Offline packaging reproduced the original
+carrier files. This test did not install anything on a phone.
 
 On iPhone 11 and iPhone 12 images, SHA-384 of the decrypted DMG matched
 the manifest's OS digest. The encrypted AEA had a different digest.

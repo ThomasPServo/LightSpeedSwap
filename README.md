@@ -28,18 +28,17 @@ the original signed carrier files. It does not modify the signed settings.
 
 ## Download and run
 
-**Universal test build for iOS 27.4 beta (24D5036h).** Download
-[LightSpeedSwap.pyz](dist/LightSpeedSwap.pyz) with **Download raw file**.
-Check it against [SHA256SUMS.txt](dist/SHA256SUMS.txt). Version
-`0.7.5+universal.test1` includes the original 74.5.1 MVNO and Wholesale
-files for all **35 iPhone identifiers** in this build's 31 Apple restore
-images. The CLI selects the exact model and board automatically. No
-separate carrier pack or firmware download is needed on this build.
+Download **[LightSpeedSwap.pyz](https://github.com/ThomasPServo/LightSpeedSwap/releases/download/v0.7.6/LightSpeedSwap.pyz)**
+and check it against [SHA256SUMS.txt](https://github.com/ThomasPServo/LightSpeedSwap/releases/download/v0.7.6/SHA256SUMS.txt).
+[Version 0.7.6](https://github.com/ThomasPServo/LightSpeedSwap/releases/tag/v0.7.6)
+includes the original MVNO and Wholesale 74.5.1 files for all **35 iPhone
+identifiers** in the 31 Apple restore images for **iOS 27.4 beta (24D5036h)**.
+The CLI selects the exact model and board automatically. No separate carrier
+pack or firmware download is needed on this build.
 
-The [published release](https://github.com/ThomasPServo/LightSpeedSwap/releases/latest)
-has separate downloads and checksums. Keep your state folder when replacing
-the CLI so your cache and restoration receipts carry over. Python 3.9+ can
-launch the zipapp. One-time setup prepares a private Python 3.11+ runtime.
+Keep your state folder when replacing the CLI so your cache and restoration
+receipts carry over. Python 3.9+ can launch the zipapp. One-time setup
+prepares a private Python 3.11+ runtime.
 Windows users can substitute `py -3` for `python3`.
 
 ```sh
@@ -53,7 +52,7 @@ These commands leave the phone unchanged. With two lines, use the exact
 slot from `status` for the line you intend to update. In [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5),
 Verizon was on `kOne` and Wholesale was on `kTwo`, so the line check was
 `python3 LightSpeedSwap.pyz status --slot kTwo`. Include the same `--slot`
-on a switch. A line on Wholesale 74.0 should show `refresh_available`
+with `setup-device` and `switch`. A line on Wholesale 74.0 should show `refresh_available`
 with prepared version 74.5.1. An unselected dual-SIM view can hide SIM identifiers.
 
 The [issue #4 reporter](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
