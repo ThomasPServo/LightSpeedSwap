@@ -1,35 +1,38 @@
-name: Verify remaining iPhone carrier pairs for 24D5036h
+name: Exercise unlisted beta verification with a real Apple restore image
 on:
   push:
     branches: ['diagnostics/universal-24d5036h']
-    paths: ['verify_models.py', 'models-24D5036h.json', '.github/workflows/verify-models.yml']
+    paths: ['.github/workflows/verify-models.yml', 'try_unlisted.py']
 permissions:
   contents: read
 jobs:
   verify:
-    strategy:
-      fail-fast: false
-      max-parallel: 6
-      matrix:
-        target: ["iPhone12,3","iPhone12,8","iPhone13,1","iPhone13,4","iPhone14,2","iPhone14,3","iPhone14,4","iPhone14,5","iPhone14,6","iPhone14,7","iPhone14,8","iPhone15,2","iPhone15,3","iPhone15,4","iPhone15,5","iPhone16,1","iPhone16,2","iPhone17,1","iPhone17,2","iPhone17,3","iPhone17,4","iPhone17,5","iPhone18,1","iPhone18,3","iPhone18,4","iPhone18,5","iPhone19,4"]
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: f67812c1b5efd5d73e30bb7dcf09fdb338415b85
+          path: candidate
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.12'
-      - run: python -m pip install '--only-binary=:all:' -c requirements.txt cryptography certifi
-      - if: matrix.target != 'manifests'
-        env:
+      - run: python -m pip install -r candidate/requirements.txt
+      - env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: python .github/scripts/prepare_runner_space.py
-      - run: python -u verify_models.py "${{ matrix.target }}"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: observed-${{ matrix.target }}
-          path: observations/*
-          if-no-files-found: error
-          retention-days: 7
+      - name: Build the candidate and compare it with the published test CLI
+        working-directory: candidate
+        run: |
+          python build_cli.py
+          git diff --exit-code -- dist/
+          python -c 'from pathlib import Path; import zipapp_main; d = Path("unpacked"); d.mkdir(); zipapp_main.unpack(Path("dist/LightSpeedSwap.pyz"), d)'
+      - name: Verify an Apple download with no previously trusted beta entries
+        run: |
+          cp try_unlisted.py candidate/unpacked/
+          cd candidate/unpacked
+          python -u try_unlisted.py
