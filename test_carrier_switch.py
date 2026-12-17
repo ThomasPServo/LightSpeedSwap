@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 import zipfile
 
 import carrier_switch as c
@@ -235,6 +235,48 @@ class SwitchContracts(unittest.IsolatedAsyncioTestCase):
         initial.selected_slot = final.selected_slot = "1"
         phone = FakePhone(final)
         self.assertEqual(await c.perform_switch(phone, initial, "wholesale", verify_timeout=.01), 0)
+
+    async def _issue5_snapshot(self, slot, version="74.0", iccid="8901260000000000000"):
+        verizon = {"Slot": "kOne", "CFBundleIdentifier": "com.apple.Verizon_LTE_US",
+                   "CFBundleVersion": "74.6", "MCC": "311", "MNC": "480",
+                   c.IMSI_KEY: "311480123456789", c.ICCID_KEY: "8914800000000000001", "GID1": "DD"}
+        wholesale = {"Slot": "kTwo", "CFBundleIdentifier": c.TARGETS["wholesale"],
+                     "CFBundleVersion": version, "MCC": "310", "MNC": "240",
+                     c.IMSI_KEY: "310240123456789", c.ICCID_KEY: iccid, "GID1": "6910"}
+        values = {"ProductType": "iPhone18,2", "HardwareModel": "V54AP",
+                  "ProductVersion": "27.4", "BuildVersion": "24D5036h",
+                  c.IMSI_KEY: verizon[c.IMSI_KEY], c.ICCID_KEY: verizon[c.ICCID_KEY], "GID1": "DD"}
+        phone = c.Phone(slot=slot)
+        phone.device = AsyncMock()
+        phone.device.get_value.side_effect = [values, [verizon, wholesale]]
+        return await phone.snapshot()
+
+    async def test_issue5_refuses_ambiguous_verizon_or_unidentified_line(self):
+        for slot, reason, options in [(None, "--slot", {}), ("kOne", "active bundle", {}),
+                                      ("kTwo", "usable ICCID", {"iccid": ""})]:
+            with self.subTest(slot=slot):
+                initial = await self._issue5_snapshot(slot, **options)
+                phone = FakePhone()
+                with self.assertRaisesRegex(c.Stopped, reason):
+                    await c.perform_switch(phone, initial, "wholesale")
+                self.assertEqual((phone.installs, phone.restarts), ([], 0))
+
+    async def test_issue5_wholesale_refresh_requires_ktwo_version_and_iccid(self):
+        initial = await self._issue5_snapshot("kTwo")
+        self.assertEqual(c.selector_name(initial),
+                         "310240123456789_GID1-6910_ID-8901260000000000000_ID-.bundle")
+        refreshed = await self._issue5_snapshot("kTwo", "74.5.1")
+        refreshed.rows.reverse()
+        phone = FakePhone()
+        phone.snapshot = AsyncMock(side_effect=[initial, refreshed])
+        verified, _ = await c.observe_switch(phone, initial, c.TARGETS["wholesale"],
+                                             timeout=.1, interval=0, minimum_version="74.5.1")
+        self.assertTrue(verified)
+        self.assertEqual(phone.snapshot.await_count, 2)  # Verizon's 74.6 cannot confirm the refresh.
+        swapped = await self._issue5_snapshot("kTwo", "74.5.1", iccid="8901260000000000001")
+        with self.assertRaisesRegex(c.Stopped, "SIM identity changed"):
+            await c.observe_switch(FakePhone(swapped), initial, c.TARGETS["wholesale"],
+                                   timeout=.1, minimum_version="74.5.1")
 
     async def test_success_requires_same_build_after_reboot(self):
         phone = FakePhone(state("wholesale", build="24C99"))

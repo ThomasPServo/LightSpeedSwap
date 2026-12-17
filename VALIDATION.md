@@ -1,3 +1,30 @@
+# iPhone 17 Pro Max test build for [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5)
+
+**iPhone18,2 / V54AP / iOS 27.4 beta / 24D5036h**
+
+The [firmware test](https://github.com/ThomasPServo/LightSpeedSwap/actions/runs/50098976351/job/154465190470)
+checked the complete [Apple restore image](https://updates.cdn-apple.com/2026WinterSeed/4d8cc9f4-3115-429b-a105-5f1b6bbeb7d7/iPhone18,2_27.4_24D5036h_Restore.ipsw)
+and extracted `143-26123-015.dmg.aea`. Version 0.7.5 rejected both MVNO
+signature groups, reproducing the report. Both original 74.5.1 bundles
+verify under the same independently identified Apple development key
+documented below. Both `common` and `V53_V54_V57` passed for each bundle.
+The rebuilt CLI rejected a one-byte change to each of the 13 carrier files
+in turn and preserved the original cache. Each board has its own manifest and carrier file hashes.
+
+| Input | SHA-256 |
+| --- | --- |
+| Apple IPSW | `6e42e37f57053595a4065e6b554e28773481976967e2ea7231999b630df26d1f` |
+| BuildManifest.plist | `8f7d75c0aee1a64e89a3f1d23ea499139c1c367b13ca5d572db04d673aac1dc2` |
+| Complete carrier pair | `286693ca589709e1a0ea78a1a16df355040d790567dc46b8cee3e199e94a6eb8` |
+| [V54AP carrier pack](packs/24D5036h/LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack) | `4f7df05d0c7dd1d49e5c1efa0aec698769e6fc24073e5af2782f3d769618b71a` |
+
+The regression tests use synthetic SIM data. They check selection of Wholesale
+74.0 on `kTwo` while Verizon 74.6 occupies `kOne`, reject swapped manifests
+and carrier files, and require the original ICCID after a simulated restart.
+To repeat the firmware check, run `python diagnose_24d5036h.py --board v54ap --firmware DIR`
+with an empty working directory and at least 25 GiB free. No physical iPhone
+17 Pro Max installation or cellular service test has been confirmed.
+
 # 0.7.5 fixes [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4)
 
 **iPhone 18 Pro Max · iPhone19,3 / V64AP / iOS 27.4 beta / 24D5036h**

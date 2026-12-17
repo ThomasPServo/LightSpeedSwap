@@ -112,12 +112,23 @@ class MissingPayload(ValueError):
     pass
 
 
-# Apple 24D5036h, V64AP: use the development public key only for the
-# original 74.5.1 pair from this exact image. All other inputs, including
-# standalone IPCC updates and unknown seeds, still require production.
-SEED_DEVICE = dict(product='iPhone19,3', hardware='v64ap', version='27.4', build='24D5036h')
-SEED_MANIFEST_SHA256 = '336af2ba0d0d5329f3f24488edfd2f967c9021a17cd7a5bfc24b16b7d7616e2a'
-SEED_PAIR_SHA256 = '81a5ed7e535193f4ba45c6797947a7b377c5d2b989925b4333fc980025fd3136'
+# Each device gets one matched BuildManifest and complete carrier pair.
+# A shared build number or a hash from another row cannot select a key.
+SEED_PINS = {
+    ('iPhone19,3', 'v64ap', '27.4', '24D5036h'): (
+        '336af2ba0d0d5329f3f24488edfd2f967c9021a17cd7a5bfc24b16b7d7616e2a',
+        '81a5ed7e535193f4ba45c6797947a7b377c5d2b989925b4333fc980025fd3136',
+    ),
+    ('iPhone18,2', 'v54ap', '27.4', '24D5036h'): (
+        '8f7d75c0aee1a64e89a3f1d23ea499139c1c367b13ca5d572db04d673aac1dc2',
+        '286693ca589709e1a0ea78a1a16df355040d790567dc46b8cee3e199e94a6eb8',
+    ),
+}
+
+
+def seed_pins(state):
+    device = identity(state)
+    return SEED_PINS.get((device['product'], device['hardware'], device['version'], device['build']))
 
 
 def pair_digest(bundles):
@@ -130,9 +141,9 @@ def pair_digest(bundles):
 def validate_pair(state, manifest_bytes, bundles):
     # Recompute from bytes even for imported packs. Neither a beta version
     # string nor an archive's signer, hashes or origin may choose a key.
-    development = (state is not None and identity(state) == SEED_DEVICE
-                   and manifest_bytes is not None and store.digest(manifest_bytes) == SEED_MANIFEST_SHA256
-                   and pair_digest(bundles) == SEED_PAIR_SHA256)
+    pins = seed_pins(state) if state is not None else None
+    development = (pins is not None and manifest_bytes is not None
+                   and store.digest(manifest_bytes) == pins[0] and pair_digest(bundles) == pins[1])
     return {t: _validate_files(t, bundles[t], development=development) for t in NAMES}
 
 

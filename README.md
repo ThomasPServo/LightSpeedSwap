@@ -37,6 +37,26 @@ Python 3.9+ starts it; explicit one-time setup prepares a private Python 3.11+
 runtime with the tested dependencies. Python and dependencies are not embedded
 in the small app download.
 
+**iPhone 17 Pro Max test build for [issue #5](https://github.com/ThomasPServo/LightSpeedSwap/issues/5).**
+For `iPhone18,2 / V54AP / 27.4 / 24D5036h`, choose **Download raw file** for
+[the test CLI](dist/LightSpeedSwap.pyz), its [test checksum](dist/SHA256SUMS.txt)
+and the [V54AP carrier pack](packs/24D5036h/LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack).
+Save the files in the same folder. The published 0.7.5 CLI cannot verify this pack. Keep your existing cache and receipts.
+Run `status` first to identify your line. In the report, Verizon is on `kOne`
+and Wholesale is on `kTwo`. Substitute your own T-Mobile slot if it differs.
+
+```sh
+python3 LightSpeedSwap.pyz setup
+python3 LightSpeedSwap.pyz status
+python3 LightSpeedSwap.pyz setup-device --slot kTwo --bundle-pack LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack
+python3 LightSpeedSwap.pyz status --slot kTwo
+```
+
+These commands prepare the files without installing them. On Wholesale 74.0,
+look for `refresh_available` with prepared version 74.5.1. The unselected
+dual-SIM view may show no SIM identifiers. Check the selected line before
+attempting a refresh. Physical activation on this model remains unconfirmed.
+
 **0.7.5 fixes [issue #4](https://github.com/ThomasPServo/LightSpeedSwap/issues/4) on iPhone 18 Pro Max running iOS 27.4 beta (24D5036h).**
 Replace the old `.pyz` and run `setup`, then `setup-device` and `status`. Keep
 the state folder to preserve your cache and restoration receipts.
@@ -159,9 +179,9 @@ still stop at signature verification until an Apple key is independently
 verified and supported. Deriving a key from the supplied bundle's signatures
 does not prove Apple signed it. There is no signature-bypass option.
 
-Version 0.7.5 uses Apple's development key only for the verified 24D5036h
-pair above. The device identity, manifest and complete original file inventory
-must match. Other builds and standalone carrier updates require production
+This build uses Apple's development key only for the two verified 24D5036h
+pairs above. Each device identity must match its own manifest and complete
+original file inventory. Other builds and standalone carrier updates require production
 signatures. See [the verification record](VALIDATION.md) for details.
 
 Prepared payloads occupy **one compressed, deduplicated cache**, capped at

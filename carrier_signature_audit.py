@@ -30,7 +30,7 @@ APPLE_PRODUCTION_P384 = bytes.fromhex(
 )
 # Public development point, read from the named CarrierBundleUtilities
 # export in 24B119 and independently matched in 24D5036h. This key is
-# selected only for the specific pair pinned in carrier_payloads.py.
+# selected only for exact firmware and carrier pairs pinned in carrier_payloads.py.
 APPLE_DEVELOPMENT_P384 = bytes.fromhex(
     "0491fd89e6c211bbce45f3eabc9555433ea1731e77341fc6f8c794ffc8b6248c78"
     "dbd0b00b7ec0c8932d1ad0a9ba6bc12f2c0098a2cf64f61f6aa77d3273276ecc70"

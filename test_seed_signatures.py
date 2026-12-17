@@ -38,6 +38,47 @@ class ReportedFirmware(unittest.TestCase):
             self.assertEqual(p.update_status(root, device)['targets']['wholesale']['action'],
                              'matches_prepared_version')
 
+    def test_issue_5_prepares_both_bundles_and_compares_only_selected_slot(self):
+        device = state(product='iPhone18,2', hardware='V54AP', version='27.4', build='24D5036h',
+                       imsi='', iccid='', gid1='', rows=[
+                           {'Slot': 'kOne', 'CFBundleIdentifier': 'com.apple.Verizon_LTE_US',
+                            'CFBundleVersion': '74.6'},
+                           {'Slot': 'kTwo', 'CFBundleIdentifier': cli.TARGETS['wholesale'],
+                            'CFBundleVersion': '74.0'}])
+        pack = Path(__file__).parent / 'packs/24D5036h/LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack'
+        self.assertEqual(store.digest(pack.read_bytes()),
+                         '4f7df05d0c7dd1d49e5c1efa0aec698769e6fc24073e5af2782f3d769618b71a')
+        with tempfile.TemporaryDirectory() as root:
+            p.import_pack(root, device, pack)
+            for slot, expected in [('', 'select_one_line'), ('kOne', 'unsupported_line')]:
+                device.selected_slot = slot
+                targets = p.update_status(root, device)['targets']
+                self.assertEqual({row['action'] for row in targets.values()}, {expected})
+            device.selected_slot = 'kTwo'
+            targets = p.update_status(root, device)['targets']
+            self.assertEqual(targets['wholesale'], {'prepared_version': '74.5.1', 'action': 'refresh_available'})
+            self.assertEqual(targets['mvno'], {'prepared_version': '74.5.1', 'action': 'switch_available'})
+            for target in p.NAMES:
+                files = p.read_cached(root, device, target)
+                with self.assertRaisesRegex(ValueError, 'signature failed'):
+                    p.validate_files(target, files)
+
+    def test_24d5036h_devices_cannot_share_manifests_or_carrier_files(self):
+        pairs = []
+        for path in ('packs/24D5036h/LightSpeedSwap-iPhone19-3-v64ap-27.4-24D5036h.carrierpack',
+                     'packs/24D5036h/LightSpeedSwap-iPhone18-2-v54ap-27.4-24D5036h.carrierpack'):
+            entries, objects = store.read(Path(__file__).parent / path)
+            entry = next(iter(entries.values()))
+            device = state(**entry['device'])
+            raw, bundles = p.validate_entry(device, entry, objects)
+            pairs.append((device, raw, bundles))
+        for (device, raw, bundles), (_, other_raw, other_bundles) in (pairs, reversed(pairs)):
+            mixed = dict(bundles, wholesale=other_bundles['wholesale'])
+            for data, files in [(other_raw, bundles), (raw, other_bundles), (raw, mixed),
+                                (other_raw, other_bundles)]:
+                with self.subTest(product=device.product), self.assertRaisesRegex(ValueError, 'signature failed'):
+                    p.validate_pair(device, data, files)
+
 
 class DevelopmentTrust(unittest.TestCase):
     def setUp(self):
@@ -59,14 +100,14 @@ class DevelopmentTrust(unittest.TestCase):
                 name = 'common' if group == 'common' else 'overrides_' + group
                 signature = key.sign(bytes.fromhex(result['sha384']), ec.ECDSA(utils.Prehashed(hashes.SHA384())))
                 files['signatures/' + name + '.plist'] = plistlib.dumps({'CBSignature3': signature})
-        for module, field, value in [
-            (audit, 'APPLE_DEVELOPMENT_P384', point),
-            (p, 'SEED_MANIFEST_SHA256', store.digest(self.manifest)),
-            (p, 'SEED_PAIR_SHA256', p.pair_digest(self.pair)),
-        ]:
-            change = patch.object(module, field, value)
+        self.profile = ('iPhone19,3', 'v64ap', '27.4', '24D5036h')
+        for change in (patch.object(audit, 'APPLE_DEVELOPMENT_P384', point),
+                       self.pins(self.manifest, self.pair)):
             change.start()
             self.addCleanup(change.stop)
+
+    def pins(self, raw, pair):
+        return patch.dict(p.SEED_PINS, {self.profile: (store.digest(raw), p.pair_digest(pair))})
 
     def save(self, pair):
         return p.save_payload(self.root, self.st, self.manifest, 'fixture', pair)
@@ -95,7 +136,7 @@ class DevelopmentTrust(unittest.TestCase):
         for filename in ('signatures/common.plist', 'signatures/overrides_V64.plist'):
             broken = copy.deepcopy(self.pair)
             broken['mvno'][filename] = self.production['mvno'][filename]
-            with self.subTest(filename=filename), patch.object(p, 'SEED_PAIR_SHA256', p.pair_digest(broken)):
+            with self.subTest(filename=filename), self.pins(self.manifest, broken):
                 with self.assertRaisesRegex(ValueError, 'signature failed'):
                     self.save(broken)
                 self.assertFalse(p.cache_path(self.root).exists())
@@ -118,7 +159,7 @@ class DevelopmentTrust(unittest.TestCase):
             other = copy.copy(self.st)
             setattr(other, field, value)
             raw = plistlib.dumps(manifest(other))
-            with self.subTest(field=field), patch.object(p, 'SEED_MANIFEST_SHA256', store.digest(raw)):
+            with self.subTest(field=field), self.pins(raw, self.pair):
                 with self.assertRaisesRegex(ValueError, 'signature failed'):
                     p.save_payload(self.root, other, raw, 'fixture', self.pair)
 

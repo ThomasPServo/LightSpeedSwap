@@ -21,9 +21,15 @@ import carrier_payloads as payloads
 import carrier_signature_audit as audit
 import carrier_store as store
 
-REQUEST = {
-    'product': 'iPhone19,3', 'hardware': 'V64AP', 'version': '27.4', 'build': '24D5036h',
-    'firmware_url': 'https://updates.cdn-apple.com/2026WinterSeed/5238183c-6037-4da8-948e-894a8e067385/iPhone19,2,iPhone19,3,iPhone19,7_27.4_24D5036h_Restore.ipsw',
+REQUESTS = {
+    'v54ap': {
+        'product': 'iPhone18,2', 'hardware': 'V54AP', 'version': '27.4', 'build': '24D5036h',
+        'firmware_url': 'https://updates.cdn-apple.com/2026WinterSeed/4d8cc9f4-3115-429b-a105-5f1b6bbeb7d7/iPhone18,2_27.4_24D5036h_Restore.ipsw',
+    },
+    'v64ap': {
+        'product': 'iPhone19,3', 'hardware': 'V64AP', 'version': '27.4', 'build': '24D5036h',
+        'firmware_url': 'https://updates.cdn-apple.com/2026WinterSeed/5238183c-6037-4da8-948e-894a8e067385/iPhone19,2,iPhone19,3,iPhone19,7_27.4_24D5036h_Restore.ipsw',
+    },
 }
 CONTROL = Path('packs/24C5049f/LightSpeedSwap-iPhone19-3-v64ap-27.3-24C5049f.carrierpack')
 
@@ -80,18 +86,18 @@ def control():
         payloads.ensure(inspect_bundle(target, files), 'Control failed.')
 
 
-def firmware(directory):
+def firmware(directory, board):
     # Reduce request count on the runner within the reader’s bounded limit.
     carrier_remote.CHUNK = 12 * 1024 * 1024
     output = directory / 'verified-24D5036h'
-    report = build_carrier_pack.build_pack(REQUEST, output)
+    report = build_carrier_pack.build_pack(REQUESTS[board], output)
     pack = output / report['pack']['file']
     entries, objects = store.read(pack)
     state = SimpleNamespace(**report['device'])
     entry = entries[store.entry_key(payloads.identity(state))]
     raw, bundles = payloads.validate_entry(state, entry, objects)
-    payloads.ensure(store.digest(raw) == payloads.SEED_MANIFEST_SHA256, 'Wrong manifest')
-    payloads.ensure(payloads.pair_digest(bundles) == payloads.SEED_PAIR_SHA256, 'Pair differs from initial macOS observation')
+    payloads.ensure((store.digest(raw), payloads.pair_digest(bundles)) == payloads.seed_pins(state),
+                    'Manifest or carrier pair differs from the verified firmware for this device')
     for target, files in bundles.items():
         old = audit.check_signatures(files)
         new = payloads.validate_pair(state, raw, bundles)[target][1]
@@ -105,10 +111,10 @@ def firmware(directory):
         zipapp_main.unpack(Path('dist/LightSpeedSwap.pyz'), unpacked)
         subprocess.run([sys.executable, '-c', """
 from pathlib import Path
-import io, sys, zipfile
+import io, json, sys, zipfile
 import carrier_payloads as p, carrier_switch as cli
-st = cli.State('iPhone19,3', 'V64AP', '27.4', '24D5036h',
-               [{'CFBundleIdentifier': cli.TARGETS['wholesale'], 'CFBundleVersion': '74.0'}],
+st = cli.State(**json.loads(sys.argv[2]),
+               rows=[{'CFBundleIdentifier': cli.TARGETS['wholesale'], 'CFBundleVersion': '74.0'}],
                imsi='310240123456789', iccid='8901260000000000000', gid1='6910')
 p.setup_device(cli.ROOT, st, bundle_pack=Path(sys.argv[1]))
 targets = p.update_status(cli.ROOT, st)['targets']
@@ -120,7 +126,7 @@ for target in p.NAMES:
         recovered = {n.split('/', 2)[2]: z.read(n) for n in z.namelist() if not n.endswith('/')}
     p.ensure(recovered == original, 'Package bytes changed')
     print(target, targets[target], 'IPCC contents unchanged')
-""", str(pack.resolve())], cwd=unpacked, check=True, timeout=90)
+""", str(pack.resolve()), json.dumps(report['device'])], cwd=unpacked, check=True, timeout=90)
 
 
 if __name__ == '__main__':
@@ -128,8 +134,9 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--control', action='store_true')
     mode.add_argument('--firmware', type=Path)
+    parser.add_argument('--board', choices=sorted(REQUESTS), default='v64ap', help='Board for --firmware')
     args = parser.parse_args()
     if args.control:
         control()
     else:
-        firmware(args.firmware)
+        firmware(args.firmware, args.board)
