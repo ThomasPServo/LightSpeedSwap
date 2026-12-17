@@ -53,24 +53,20 @@ def inspect(case, work=None):
             return len(devices)
         encrypted = work / image
         receipt = f.download_image(image, encrypted)
-    with encrypted.open("rb") as inp:
-        actual = hashlib.file_digest(inp, "sha384").hexdigest()
-    print("OS digest is SHA384 of encrypted file:", actual == digest, actual, receipt)
+    print("Downloaded only the OS component", receipt)
     ipsw = p.ensure_firmware_tools(work)
     p.command([ipsw, "fw", "aea", encrypted, "--output", work])
     dmg = encrypted.with_suffix("")
     p.ensure(dmg.is_file(), "Missing OS")
     encrypted.unlink()
-    with dmg.open("rb") as inp:
-        actual = hashlib.file_digest(inp, "sha384").hexdigest()
-    print("OS digest is SHA384 of decrypted file:", actual == digest, actual)
     bundles = native.extract(dmg, work, native.prepare_tool(work, p.get_bytes, "7zip"), p.NAMES)
     print("PAIR", p.pair_digest(bundles))
     objects = {store.digest(raw):raw}
     metadata = {}
+    development = not all(g["signature_valid"] for files in bundles.values() for g in audit.check_signatures(files).values())
     for target, files in bundles.items():
         print(target, "production", {g:k["signature_valid"] for g,k in audit.check_signatures(files).items()})
-        info, signatures = p._validate_files(target, files, development=True)
+        info, signatures = p._validate_files(target, files, development=development)
         print(target, info["CFBundleVersion"], "signed groups", sorted(signatures), "files", sorted(files))
         for s in devices:
             board = s.hardware.lower().removesuffix("ap")
