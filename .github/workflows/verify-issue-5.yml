@@ -1,0 +1,35 @@
+name: Reproduce issue 5 on the iPhone 17 Pro Max restore image
+on:
+  push:
+    branches: ['diagnostics/issue-5-v54ap-24d5036h']
+    paths: ['verify_issue_5.py', '.github/workflows/verify-issue-5.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.12'
+      - name: Install pinned verification dependencies
+        run: python -m pip install '--only-binary=:all:' -c requirements.txt cryptography certifi
+      - name: Prepare disposable runner space
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: python .github/scripts/prepare_runner_space.py
+      - name: Verify Apple IPSW checksum, reproduce 0.7.5 error and validate each carrier group
+        run: python -u verify_issue_5.py "$CARRIER_PREP_TEMP"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: Verified-iPhone18-2-24D5036h
+          path: ${{ env.CARRIER_PREP_TEMP }}/verified-v54ap/*.carrierpack
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
